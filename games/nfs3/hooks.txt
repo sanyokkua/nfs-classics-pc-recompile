@@ -11,6 +11,7 @@
 0x004c1e20   # draw a 2D shape (HUD, mirror frame): never shifted in 16:9 (render.c)
 0x0049bf60   # draw the map route: never shifted in 16:9 (render.c)
 0x00489240   # the in-car dashboard picture: over the whole 16:9 width (render.c)
+0x004880b0   # the in-car tachometer and speedometer needles: 4:3 scale on the stretched dials (render.c)
 0x004be5e0   # the race views' rectangles: the game's Wide Screen letterbox is replaced by 16:9 (render.c)
 0x00472d10   # the game's default graphics settings: Wide Screen on by default (render.c)
 0x00448210   # add a mode to the game's Screen Size list: 640 x 480 only (render.c)

@@ -163,6 +163,25 @@ void f_00431900(X86 *c) { unshifted(c, orig_f_00431900); }
 #define G_DASH 0x7cdb98u
 #define G_DASH_W 640u
 #endif
+/* the tachometer's and speedometer's needles (0x4880b0, called by 0x489240) use one scale for x and y: the rectangle's
+ * width / 640 (0x53b69c). Over the widened rectangle they were drawn 1.2x (16:10) or 1.33x (16:9) too long and too low,
+ * off their dials (the small gauges' needles, 0x488470, scale x and y apart and were right). They are drawn at the 4:3
+ * scale, centred on the stretched dials: the dials' x (0x792040, 0x792068, in 4:3 units from the rectangle's x0) is
+ * stretched as the dashboard is, for the call. */
+static int dash_e;                  /* while 0x489240 draws over the widened rectangle: EXT, rounded */
+extern void orig_f_004880b0(X86 *c);
+void f_004880b0(X86 *c) {
+    if (!dash_e) { orig_f_004880b0(c); return; }
+    uint32_t w = rd32(G_DASH + 8), x1 = rd32(0x792040), x2 = rd32(0x792068);
+    float k = (float)w / G_DASH_W;
+    wr32(G_DASH + 8, G_DASH_W);
+    wr32(0x792040, (uint32_t)(int32_t)lrintf((float)(int32_t)x1 * k));
+    wr32(0x792068, (uint32_t)(int32_t)lrintf((float)(int32_t)x2 * k));
+    orig_f_004880b0(c);
+    wr32(0x792040, x1);
+    wr32(0x792068, x2);
+    wr32(G_DASH + 8, w);
+}
 extern void orig_f_00489240(X86 *c);
 void f_00489240(X86 *c) {
     if (!wide || rd32(G_DASH) != 0 || rd32(G_DASH + 8) != G_DASH_W) { orig_f_00489240(c); return; }
@@ -171,7 +190,9 @@ void f_00489240(X86 *c) {
     int e = (int)lrintf(EXT);
     wr32(G_DASH, (uint32_t)-e);
     wr32(G_DASH + 8, G_DASH_W + 2u * (uint32_t)e);
+    dash_e = e;
     unshifted(c, orig_f_00489240);
+    dash_e = 0;
     wr32(G_DASH, 0);
     wr32(G_DASH + 8, G_DASH_W);
     wr32(G_WIDE, flag);
