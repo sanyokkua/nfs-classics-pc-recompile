@@ -274,6 +274,26 @@ void f_0043b298(X86 *c) {
     wr32(sky + 0x20, n);
 }
 
+/* 0x44a450(eax = 4 screen points, x at +0, +8, +0x10, +0x18): a scenery quad (billboard, building, tree) is drawn only
+ * when every corner's x lies in -0x800..0x800, pixels of the 640-wide picture: 2048 px left of its left edge, 1408 right
+ * of its right edge. In the big picture the same fixed limits cut objects whose far corner is off-screen while they are
+ * still in view, on the right only (x counts from the left edge): at 2x a corner past 1x x 1024, at 4x past 512, so
+ * near roadside objects vanished early on the right. Here the margins are those of the 1x picture, on both sides of
+ * the big one. */
+void orig_f_0044a450(X86 *c);
+void f_0044a450(X86 *c) {
+    if (!drawing_big) { orig_f_0044a450(c); return; }
+    int32_t lo = -0x800 * k, hi = (0x800 + w1 - 640) * k;
+    uint32_t p = c->r[EAX];
+    int in = 1;
+    for (uint32_t i = 0; i < 4; i++) {
+        int32_t x = (int32_t)rd32(p + 8 * i);
+        if (x < lo || x > hi) in = 0;
+    }
+    c->r[EAX] = (uint32_t)in;
+    c->r[ESP] += 4;                               /* the return address, as its ret pops it */
+}
+
 /* 0x459064(eax = x, edx = y of the tip, ebx = car, ecx = distance): the arrow over an opponent, a triangle of fixed
  * pixel size (9 x 8 at most) drawn with the world. In the big picture it would shrink by k: it is drawn after the
  * sample-down instead, at 1x on the 1x picture, so it keeps its size and look. */

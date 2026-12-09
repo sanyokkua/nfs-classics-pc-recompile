@@ -6,6 +6,7 @@
 0x0043af80   # horizon + sky: first 3D drawing of the frame
 0x0044b510   # the world (track, scenery, cars): last 3D drawing of the frame
 0x0043b298   # the sky's panels: one more, the window starting one further left (patch below)
+0x0044a450   # scenery quad x test (-0x800..0x800 at 1x): the 1x margins around the big picture
 0x00459064   # the arrow over an opponent (fixed pixel size): drawn at 1x after the world
 0x0044cc74   # one race frame: presented once at its end (ddraw_frame_begin/end)
 # The horizon tables (0x43a028 builds them, 0x43a18c reads them) are static and sized for 640 x 480: column table
