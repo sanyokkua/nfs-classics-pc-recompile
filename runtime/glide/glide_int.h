@@ -77,6 +77,8 @@ typedef struct {
     int game_w, game_h;
     float gamma;
     uint32_t *readback;          /* GPU: copy the drawn framebuffer here (w x h, RGBA) and signal (grLfbLock) */
+    uint64_t probe_ns;           /* NFSPC_LATENCY_PROBE: the key time this picture answers (0: none) */
+    uint32_t step;               /* NFSPC_STEP_ADDR: the game's step counter when the picture was made */
 } GFrame;
 
 /* the GPU path (glide_vk.cpp; host main thread). glide_gpu_take: the next frame to draw (frees what the frames before

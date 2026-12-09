@@ -516,6 +516,8 @@ namespace
                     sc = s2;
             }
         g_keys[vk] = (unsigned char)down;
+        static const bool probe = getenv("NFSPC_LATENCY_PROBE") != nullptr;
+        if (probe && down) host_probe_key_ns = host_ticks_ns();
         if (g_input_log)
             fprintf(stderr, "[input] race %.2f key %d %s\n", g_race_t, vk, down ? "down" : "up");
         if (g_key_cb)
@@ -1405,6 +1407,7 @@ void host_present16(const uint16_t *px, int pitch, int r5g6b5)
 
 // ---- input
 void host_on_key(host_key_fn fn) { g_key_cb = fn; }
+volatile uint64_t host_probe_key_ns;
 int host_key_down(int vk) { return vk >= 0 && vk < 256 && g_keys[vk].load(); }
 void host_on_mouse(host_mouse_fn fn) { g_mouse_cb = fn; }
 void host_pad_key(int button, int vk) { if (button >= 0 && button < HOST_PAD_COUNT) g_pad_keys[button] = vk; }

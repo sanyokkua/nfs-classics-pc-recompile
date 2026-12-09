@@ -80,6 +80,9 @@ void host_audio_start(host_mix_fn fn, void *user);
 /* frames (44.1 kHz) the mixer is asked for at once: the device period (441 headless, 0 before the start) */
 int host_audio_period(void);
 
+/* NFSPC_LATENCY_PROBE=<hex address> (test): the time of the last key down, for the Glide layer to time the picture that answers
+ * it (0: none waiting) */
+extern volatile uint64_t host_probe_key_ns;
 
 /* time */
 uint64_t host_ticks_ns(void);

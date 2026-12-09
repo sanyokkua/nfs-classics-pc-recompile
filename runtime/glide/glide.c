@@ -252,6 +252,7 @@ static void free_lfb_ops_of(GList *l) {
 }
 static void free_lfb_ops(void) { free_lfb_ops_of(&list); }
 
+static uint64_t probe_frame_ns;         /* NFSPC_LATENCY_PROBE: the key time the frame being swapped answers */
 static unsigned wdropped, wwaited;      /* frames dropped / waited for while the worker was busy (NFSPC_GLIDE_STATS) */
 static void draw_list_of(const GList *l) {
     uint64_t t0 = host_ticks_ns();
@@ -274,6 +275,28 @@ static void draw_list_of(const GList *l) {
     }
 }
 static void draw_list(void) { wait_idle(); draw_list_of(&list); }
+
+/* NFSPC_GLIDE_STATS=1: every 2 s how long the game thread waited inside grBufferSwap and grLfbLock (it holds the guest
+ * lock there: the game's other threads and timer callbacks wait too) */
+enum { BLK_SWAP, BLK_LFB, BLK_N };
+static void block_note(int kind, uint64_t t0) {
+    static int stats = -1;
+    static uint64_t since, total[BLK_N], most[BLK_N];
+    static unsigned n[BLK_N];
+    if (stats < 0) stats = getenv("NFSPC_GLIDE_STATS") != NULL;
+    if (!stats) return;
+    uint64_t now = host_ticks_ns(), d = now - t0;
+    total[kind] += d; n[kind]++;
+    if (d > most[kind]) most[kind] = d;
+    if (!since) since = now;
+    if (now - since >= 2000000000ull) {
+        x86_log("[glide] in %.1f s: %u swaps waited %.1f ms (longest %.2f), %u LFB locks waited %.1f ms (longest %.2f)\n",
+                (now - since) / 1e9, n[BLK_SWAP], total[BLK_SWAP] / 1e6, most[BLK_SWAP] / 1e6, n[BLK_LFB],
+                total[BLK_LFB] / 1e6, most[BLK_LFB] / 1e6);
+        since = now;
+        memset(total, 0, sizeof total); memset(most, 0, sizeof most); memset(n, 0, sizeof n);
+    }
+}
 
 static void present_target(void) {
     if (shown_w != tgt.w || shown_h != tgt.h) {
@@ -410,6 +433,12 @@ static void hand_over_rb(uint32_t *readback) {
     s->w = tgt.w; s->h = tgt.h; s->sx = tgt.sx; s->sy = tgt.sy; s->ox = tgt.ox;
     s->game_w = game_w; s->game_h = game_h; s->gamma = gamma_value;
     s->readback = readback;
+    if (probe_frame_ns || !s->probe_ns) s->probe_ns = probe_frame_ns;
+    {   /* NFSPC_STEP_ADDR=<hex>: the game's step counter goes with the picture (the host times new steps on screen) */
+        static uint32_t step_addr; static int init;
+        if (!init) { init = 1; const char *v = getenv("NFSPC_STEP_ADDR"); if (v) step_addr = (uint32_t)strtoul(v, NULL, 16); }
+        s->step = step_addr ? rd32(step_addr) : 0;
+    }   /* a replaced frame passes its probe on */
     memcpy(s->fog, fog_tables, sizeof s->fog[0] * nfog);
     for (unsigned k = 0; k < s->l.nstates; k++) {
         const float *f = s->l.states[k].fog_table;
@@ -564,6 +593,7 @@ F(grBufferClear) {
 }
 
 F(grBufferSwap) {
+    uint64_t blk_t0 = host_ticks_ns();
     print_callers();
     frame_no++;
     if (gtrace >= 2) GTRACE("grBufferSwap %u (%u ops)\n", ARG(0), list.nops);
@@ -572,6 +602,27 @@ F(grBufferSwap) {
         if (list.ops[k].kind == OP_TRI) glide_stats.tris++;
         else if (list.ops[k].kind == OP_CLEAR) glide_stats.clears++;
         else glide_stats.lfb++;
+    }
+    /* NFSPC_LATENCY_PROBE=<hex address>: the first picture after a key down drawn after the 32-bit word there changed
+     * (Porsche Unleashed's camera mode 0x627f3c, the C key) answers it */
+    static uint32_t probe_addr, probe_last;
+    static int probe_init;
+    if (!probe_init) {
+        probe_init = 1;
+        const char *v = getenv("NFSPC_LATENCY_PROBE");
+        if (v) probe_addr = (uint32_t)strtoul(v, NULL, 16);
+        if (probe_addr) probe_last = rd32(probe_addr);
+    }
+    probe_frame_ns = 0;
+    if (probe_addr) {
+        uint32_t now_v = rd32(probe_addr);
+        if (now_v != probe_last && host_probe_key_ns) {
+            probe_frame_ns = host_probe_key_ns;
+            host_probe_key_ns = 0;
+            x86_log("[probe] the game's answering picture %.1f ms after the key (word %x -> %x)\n",
+                    (host_ticks_ns() - probe_frame_ns) / 1e6, probe_last, now_v);
+        }
+        probe_last = now_v;
     }
     if (glide_hide || (glide_frame_check && !glide_frame_check())) {   /* drawn but not shown */
         free_lfb_ops();
@@ -587,6 +638,7 @@ F(grBufferSwap) {
         free_retired();
     }
     setup_target();
+    block_note(BLK_SWAP, blk_t0);
     RET(c, 1, 0);
 }
 F(grRenderBuffer) { RET(c, 1, 0); }
@@ -975,7 +1027,9 @@ static void add_lfb(int x, int y, int w, int h, uint32_t *px) {
 F(grLfbLock) {
     uint32_t type = ARG(0) & 1, info = ARG(5);
     lfb_fit();
+    uint64_t blk_t0 = host_ticks_ns();
     read_back(lfb_buf, lfb_stride, 0, 0, game_w, game_h);
+    block_note(BLK_LFB, blk_t0);
     if (type == 1) {
         free(lfb_before);
         lfb_before = malloc((size_t)lfb_stride * game_h);
