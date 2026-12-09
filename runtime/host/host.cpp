@@ -589,6 +589,7 @@ namespace
     // ------------------------------------------------------------ mouse: window points -> the game's mode pixels
     host_mouse_fn g_mouse_cb;
     SDL_Window *g_window;
+    float g_ptr_x = -1, g_ptr_y = -1;            // the pad pointer, in the game's mode pixels (-1: not used yet)
 
     void MouseEvent(float wx, float wy, int button, int down)
     {
@@ -601,6 +602,7 @@ namespace
         x = std::clamp(x, 0, fw - 1);
         y = std::clamp(y, 0, fh - 1);
         g_mouse_cb(x, y, button, down);
+        g_ptr_x = (float)x; g_ptr_y = (float)y;   // the pad pointer goes on from where the mouse left it
     }
 
     // ------------------------------------------------------------ scripted keys for tests
@@ -778,6 +780,47 @@ namespace
     // test steps).
     std::mutex g_padkey_mu;
     uint32_t g_vbuttons_prev;
+
+    // The pad pointer (host_pad_pointer): the left stick moves it, faster the further it is pushed (full: across the
+    // screen in about a second), the d-pad at half speed; A is the left button. Off while the settings menu has the pad.
+    int (*g_ptr_active)(void);
+    bool g_ptr_a;
+    uint64_t g_ptr_t;
+    void PadPointer(const HostJoy &v)
+    {
+        const uint64_t now = host_ticks_ns();
+        const float dt = g_ptr_t ? std::min((float)(now - g_ptr_t) / 1e9f, 0.05f) : 0.0f;
+        g_ptr_t = now;
+        const bool on = g_ptr_active && g_mouse_cb && v.present && !overlay_input_blocked() && g_ptr_active();
+        const int fw = g_mode_w, fh = g_mode_h;
+        if (g_ptr_x < 0) { g_ptr_x = fw / 2.0f; g_ptr_y = fh / 2.0f; }
+        const bool a = on && (v.buttons >> HOST_PAD_A & 1);
+        if (!on) {
+            if (g_ptr_a && g_mouse_cb) g_mouse_cb((int)g_ptr_x, (int)g_ptr_y, 0, 0);
+            g_ptr_a = false;
+            return;
+        }
+        auto curve = [](uint32_t axis) {
+            const float s = ((float)axis - 32768.0f) / 32767.0f;
+            return s * fabsf(s);
+        };
+        float sx = curve(v.lx), sy = curve(v.ly);
+        if (v.buttons >> HOST_PAD_LEFT & 1) sx = -0.5f;
+        if (v.buttons >> HOST_PAD_RIGHT & 1) sx = 0.5f;
+        if (v.buttons >> HOST_PAD_UP & 1) sy = -0.5f;
+        if (v.buttons >> HOST_PAD_DOWN & 1) sy = 0.5f;
+        if (sx != 0 || sy != 0) {
+            const float speed = (float)fw;   // mode pixels a second at full deflection
+            g_ptr_x = std::clamp(g_ptr_x + sx * speed * dt, 0.0f, (float)(fw - 1));
+            g_ptr_y = std::clamp(g_ptr_y + sy * speed * dt, 0.0f, (float)(fh - 1));
+            g_mouse_cb((int)g_ptr_x, (int)g_ptr_y, -1, 0);
+        }
+        if (a != g_ptr_a) {
+            g_ptr_a = a;
+            g_mouse_cb((int)g_ptr_x, (int)g_ptr_y, 0, a);
+        }
+    }
+
     void SetJoy(const HostJoy &phys)
     {
         HostJoy v = Remap(phys);
@@ -792,6 +835,7 @@ namespace
             g_joy = v;
         }
         std::lock_guard<std::mutex> l(g_padkey_mu);   // not under g_pm: a key goes to the game's window procedure
+        PadPointer(v);
         const uint32_t changed = v.buttons ^ g_vbuttons_prev;
         g_vbuttons_prev = v.buttons;
         for (int k = 0; k < HOST_PAD_COUNT; k++)
@@ -1410,6 +1454,7 @@ void host_on_key(host_key_fn fn) { g_key_cb = fn; }
 volatile uint64_t host_probe_key_ns;
 int host_key_down(int vk) { return vk >= 0 && vk < 256 && g_keys[vk].load(); }
 void host_on_mouse(host_mouse_fn fn) { g_mouse_cb = fn; }
+void host_pad_pointer(int (*active)(void)) { g_ptr_active = active; }
 void host_pad_key(int button, int vk) { if (button >= 0 && button < HOST_PAD_COUNT) g_pad_keys[button] = vk; }
 
 void host_joystick(int index, HostJoy *out)

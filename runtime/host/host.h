@@ -69,6 +69,9 @@ typedef struct { uint32_t lx, ly, rx, ry, lt, rt; uint32_t buttons; int present;
 void host_joystick(int index, HostJoy *out);
 /* a pad button that also presses a key (Win32 virtual key, 0 = none): menus that only read the keyboard */
 void host_pad_key(int button, int vk);
+/* menus worked with the mouse (Porsche Unleashed): while active() returns non-zero the pad moves the game's mouse pointer
+ * (left stick, d-pad) and A clicks (left button) */
+void host_pad_pointer(int (*active)(void));
 /* the Controls page's mapping rows ({label, keys, help} each; strings kept by the caller): they replace the built-in
  * pad rows (NFS SE's); Full Screen and Settings stay. Call before the overlay starts (game_setup). */
 void host_controls_info(const char *const (*rows)[3], int n);
