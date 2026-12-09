@@ -1,0 +1,26 @@
+{
+  "title": "Need for Speed: High Stakes (PC)",
+  "edition": "an installed game with VEG's NFS4 Modern Patch: nfs4.exe (relinked 2016, no copy protection), nfs4.ini and drivers\\, with the 3Dfx renderer drivers\\glide3x\\voodoo2a.dll",
+  "exe": "nfs4.exe",
+  "exe_sha1": [
+    "42de6dfda4a5f86d7b83474bb4f64af8fa5e1b98"
+  ],
+  "modules": [
+    {
+      "file": "eacsnd.dll",
+      "base": "0x10800000",
+      "table": "eacsnd",
+      "sha1": "7f34e53aca6c51cd73a56cfe93bea469eef2b8b2"
+    },
+    {
+      "file": "drivers/glide3x/voodoo2a.dll",
+      "base": "0x10a00000",
+      "table": "voodoo2",
+      "sha1": "3696b8e70e460d25cafaa834cabeb37853be1a49"
+    }
+  ],
+  "icon": "NFSHS.ICO",
+  "protected_exes": {
+    "NFSHS.ICD": ["e90ed1802656678ff588d0a6de023b9491430b57"]
+  }
+}

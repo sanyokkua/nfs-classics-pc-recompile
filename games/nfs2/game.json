@@ -1,0 +1,26 @@
+{
+  "title": "Need for Speed II SE (PC)",
+  "edition": "Special Edition (PC CD-ROM, 1997): the 3Dfx build NFS2SEA.EXE",
+  "exe": "NFS2SEA.EXE",
+  "exe_sha1": [
+    "b71687d01966171bcdd5d653a9beaaf028fc1e2d"
+  ],
+  "modules": [
+    { "file": "EACSND.DLL", "base": "0x10800000", "table": "eacsnd", "sha1": "1d46eac05c8a474d40b3d2db3c60852e45432f29" }
+  ],
+  "other_exes": {
+    "NFS2SEN.EXE": "the software-rendering build"
+  },
+  "icon": "NFS2SEA.ICO",
+  "variants": [
+    {
+      "name": "another build",
+      "edition": "another build of NFS2SEA.EXE (it plays no intro movie)",
+      "exe": "nfs2sea.exe",
+      "define": "NFS2_NO_INTRO",
+      "exe_sha1": [
+        "e7e03d8a945607fe825dff3a4571d91100ac3247"
+      ]
+    }
+  ]
+}

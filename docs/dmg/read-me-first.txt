@@ -1,0 +1,39 @@
+Need for Speed Classics PC for Mac
+==================================
+
+Native Apple Silicon versions of Electronic Arts' PC Need for Speed games, built on your Mac from your own copy.
+Supported now (one installer for all five; the copy you choose says which game is built):
+  - The Need for Speed: Special Edition (PC CD-ROM, 1996): the Windows build NFS_WIN.EXE
+  - Need for Speed II: Special Edition (PC CD-ROM, 1997): the 3Dfx build NFS2SEA.EXE, or a game folder with another known
+    build of nfs2sea.exe
+  - Need for Speed III: Hot Pursuit (PC CD-ROM, 1998): NFS3.EXE, or a game folder with VEG's Modern Patch (nfs3.exe)
+  - Need for Speed: High Stakes (PC CD-ROM, 1999, USA): a game folder with VEG's Modern Patch (nfs4.exe)
+  - Need for Speed: Porsche Unleashed (PC CD-ROM, 2000, USA): a game folder updated to 3.5 with a Porsche.exe without
+    copy protection (the disc image can add the movies and music)
+Copy-protected executables (the original High Stakes and Porsche Unleashed CD executables) can't be recompiled. Unpacked
+copies, or copies updated with a patch whose executable has no copy protection, should work.
+The PlayStation discs of these games are not supported here.
+
+You need: an Apple Silicon Mac (M1 or newer) with macOS 15 or later, about 1 GB of free disk space per game, and your own
+copy of the game: its disc image (.iso, or the .cue of a data track) or the game's folder (an installed or copied game
+with the executable above in it). For NFS SE a folder that has only the DOS build (NFS.EXE or NFS_DOS.EXE) does not work;
+for NFS II SE a folder with only the software build NFS2SEN.EXE does not work.
+
+1. Drag "Need for Speed Classics PC Installer" to Applications and open it.
+   The first time, macOS blocks it (it isn't signed by Apple): open System Settings > Privacy & Security,
+   scroll down and click "Open Anyway" next to the installer, then confirm.
+2. If macOS asks for Apple's Command Line Tools, click Install. The installer waits and goes on by itself.
+3. Choose "Disc image" or "Game folder" and then your copy. The installer checks which game it is, copies its files to
+   ~/Library/Application Support/<game>/game, translates the game's program and compiles it on your Mac
+   (once; 20 seconds to 2 minutes on an M1 Pro, depending on the game).
+4. The game ("The Need for Speed SE (PC)", "Need for Speed II SE (PC)", "Need for Speed III Hot Pursuit (PC)",
+   "Need for Speed: High Stakes (PC)" or "Need for Speed Porsche Unleashed (PC)") is put in Applications and opens.
+   Play it from there from now on.
+   Run the installer again to rebuild a game (no disc needed) or to add another game.
+
+Settings menu: Back + Start on a controller, F1 (fn+F1 on a MacBook) or Cmd+,.
+Saves, settings and logs: ~/Library/Application Support/<game>/.
+A game built before 2026-12-09 (its name without "(PC)") keeps its app and folder; the new app copies its saves
+and settings from that folder on its first start.
+
+This DMG holds no game code and no game data. Details, credits and the source: https://github.com/sanyokkua/nfs-classics-pc-recompile

@@ -1,0 +1,44 @@
+# Game data is NEVER committed. Players supply their own disc.
+/game
+/game-*
+private/
+*.iso
+*.ISO
+*.img
+*.chd
+*.bin
+*.BIN
+*.elf
+*.ELF
+*.exe
+*.EXE
+*.dll
+*.DLL
+*.qfs
+*.QFS
+*.fsh
+*.FSH
+.venv/
+
+# Generated recompiler output (from the player's own executable)
+/gen/
+# Build output and packages
+/build/
+/build-*/
+out/
+.cache/
+*.dmg
+*.tar.xz
+*.dSYM/
+xcuserdata/
+# Logs, frame dumps, bug reports (they hold game pictures)
+*.log
+*.ppm
+*.pfm
+*.bmp
+bug-report-*.zip
+# macOS / Python
+.DS_Store
+__pycache__/
+*.pyc
+.claude/

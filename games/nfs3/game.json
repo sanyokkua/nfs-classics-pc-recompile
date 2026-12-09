@@ -1,0 +1,29 @@
+{
+  "title": "Need for Speed III Hot Pursuit (PC)",
+  "edition": "PC CD-ROM (1998): NFS3.EXE with the 3Dfx Voodoo 2 renderer VOODOO2A.DLL",
+  "exe": "NFS3.EXE",
+  "exe_sha1": [
+    "87872783b8d09a27ae5a1b2a7de4f69b7fbb4a39"
+  ],
+  "modules": [
+    { "file": "EACSND.DLL", "base": "0x10800000", "table": "eacsnd", "sha1": "78c229d8eeb481c6dc5ba8bc0c3afa6f39ddb1ab" },
+    { "file": "VOODOO2A.DLL", "base": "0x10a00000", "table": "voodoo2", "sha1": "a746041bc486f50c44f7326feb5a9391143ab874" }
+  ],
+  "icon": "NFS3.ICO",
+  "variants": [
+    {
+      "name": "VEG's Modern Patch",
+      "edition": "an installed game with VEG's NFS3 Modern Patch: nfs3.exe (patched in place; it reads nfs3.ini instead of install.win), nfs3.ini and drivers\\",
+      "exe": "nfs3.exe",
+      "exe_sha1": [
+        "93d46b5561d30ff74243facd5a2a608dc7f3e7d9"
+      ],
+      "hooks": "hooks-modern-patch.txt",
+      "define": "NFS3_MODERN_PATCH",
+      "modules": [
+        { "file": "eacsnd.dll", "base": "0x10800000", "table": "eacsnd", "sha1": "49dfa7157cd829cc175691bb9a4bad6fa910ae4a" },
+        { "file": "drivers/glide3x/voodoo2a.dll", "base": "0x10a00000", "table": "voodoo2", "sha1": "dd100a327329ab9c7b8dd33ab3e3a1fdd9b1a62f" }
+      ]
+    }
+  ]
+}

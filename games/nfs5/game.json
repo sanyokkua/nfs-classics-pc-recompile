@@ -1,0 +1,25 @@
+{
+  "title": "Need for Speed Porsche Unleashed (PC)",
+  "edition": "PC CD-ROM (2000) with EA's last official patch (3.5): Porsche.exe without copy protection, with the 3Dfx renderer Drivers\\voodoo2z.dll",
+  "exe": "Porsche.exe",
+  "exe_sha1": [
+    "2dc8a38aae19bf485deeb93ff72682466c655464"
+  ],
+  "modules": [
+    {
+      "file": "Drivers/voodoo2z.dll",
+      "base": "0x10a00000",
+      "table": "voodoo2",
+      "sha1": "1d318694185b7b8eec6bec1741268a2b8678f7bc"
+    }
+  ],
+  "icon": "NFS5.ico",
+  "cd_data": [
+    { "path": "FEData/Movies", "what": "the movies" },
+    { "path": "GameData/Music/ZZZYMUS.VIV", "what": "the music" },
+    { "path": "FEData/Chron", "what": "the Porsche Chronicle pictures" }
+  ],
+  "protected_exes": {
+    "PORSCHE.ICD": ["aa6508d77fe82a98378196a3b24e901e563ba491", "b969ced74f7a4638848eb01a22729e9c870762cd"]
+  }
+}

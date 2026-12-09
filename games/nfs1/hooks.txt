@@ -1,0 +1,178 @@
+# Hooks and patches for recomp/x86lift.py --hooks (NFS_WIN.EXE). The hooks are defined in games/nfs1/render.c (and
+# distance.c, spans.c, gpu.c, fps60.c as noted).
+# Upscaled / 16:9 race picture: the main camera's projection, the 3D draw into a bigger bitmap.
+0x0040586c   # select camera (eax = view, edx = 0 main / 1 mirror): projection globals from the camera record
+0x00405154   # camera set-up on a view change (record pointer, horizon tables, projection)
+0x0043af80   # horizon + sky: first 3D drawing of the frame
+0x0044b510   # the world (track, scenery, cars): last 3D drawing of the frame
+0x0043b298   # the sky's panels: one more, the window starting one further left (patch below)
+0x00459064   # the arrow over an opponent (fixed pixel size): drawn at 1x after the world
+0x0044cc74   # one race frame: presented once at its end (ddraw_frame_begin/end)
+# The horizon tables (0x43a028 builds them, 0x43a18c reads them) are static and sized for 640 x 480: column table
+# 0x4fbcf0 (w * 4 + 4 bytes) and row table 0x4fbb10 (480 bytes). Moved to 0x18000010 / 0x18010000 (guest memory below
+# the runtime's heaps, kept free for the game layer; 0x10000000.. are module handles) with room for 4096 columns and
+# 2048 rows.
+patch 0x0043a163 0x4fbcf0 0x18000010
+patch 0x0043a16e 0x4fbcf4 0x18000014
+patch 0x0043a20a 0x4fbcf0 0x18000010
+patch 0x0043a235 0x4fbcf0 0x18000010
+patch 0x0043a263 0x4fbcf0 0x18000010
+patch 0x0043a28c 0x4fbcf0 0x18000010
+patch 0x0043a2d5 0x4fbcf0 0x18000010
+patch 0x0043a108 0x4fbb10 0x18010000
+patch 0x0043a2c0 0x4fbb10 0x18010000
+patch 0x0043a10f 0x1e0 0x800
+# The textured triangle fillers (0x484ee8, 0x4859f8, 0x4a9b08; the sky's quads and the world) build a table of texel
+# offsets along a triangle's widest row, at 0x52d3a8 (1556 dwords, the 2D row copies use it too), and drop a triangle
+# whose widest row is 1536 pixels or more. At 4x the sky's outer quads are ~1650 wide: they were dropped and the
+# picture's left and right edges kept stale pixels. The table is moved to 0x18050000 (16384 dwords) and the limit
+# raised to 12288.
+patch 0x00483fbf 0x52d3a8 0x18050000
+patch 0x00484039 0x52d3a8 0x18050000
+patch 0x00484efc 0x52d3a8 0x18050000
+patch 0x0048517f 0x52d3a8 0x18050000
+patch 0x00485507 0x52d3a8 0x18050000
+patch 0x00485875 0x52d3a8 0x18050000
+patch 0x00485a0c 0x52d3a8 0x18050000
+patch 0x00485c8f 0x52d3a8 0x18050000
+patch 0x00486017 0x52d3a8 0x18050000
+patch 0x00486385 0x52d3a8 0x18050000
+patch 0x00490089 0x52d3a8 0x18050000
+patch 0x004902a9 0x52d3a8 0x18050000
+patch 0x004902ba 0x52d3a8 0x18050000
+patch 0x00490619 0x52d3a8 0x18050000
+patch 0x00490839 0x52d3a8 0x18050000
+patch 0x0049084a 0x52d3a8 0x18050000
+patch 0x004a9b1c 0x52d3a8 0x18050000
+patch 0x004a9d9f 0x52d3a8 0x18050000
+patch 0x004aa127 0x52d3a8 0x18050000
+patch 0x004aa495 0x52d3a8 0x18050000
+patch 0x00485099 0x6000000 0x30000000
+patch 0x00485ba9 0x6000000 0x30000000
+patch 0x004a9cb9 0x6000000 0x30000000
+# Polygon fillers keep their edge tables on the stack, indexed by the screen row: 0x486950, 0x487180 and 0x4aa600 (cdecl
+# shape, texture, 4 points) for 768 rows; 0x48274c, 0x48434e (n, points) and 0x484389 (n, points inline) for 600 rows.
+# A taller bitmap is drawn in bands of rows (render.c).
+0x00486950
+0x00487180
+0x004aa600
+0x0048274c
+0x0048434e
+0x00484389
+# 60 fps (fps60.c): the sound streams' service routine (called from the race frame among 127 places; it waits for the
+# sound device) runs once per step, not in the blended pictures in between
+0x004640d0
+# 60 fps (fps60.c): which cars a picture drew (its check against the step's own picture): 0x45a724 draws a car's
+# body, 0x45a768 the player's own car in the cockpit view
+0x0045a724
+0x0045a768
+# 60 fps test log (fps60.c, NFSPC_FPS60_SIMLOG): one simulation step
+0x0045597c
+# speed (spans.c): the affine textured span filler, a native copy writing the same bytes
+0x004a070c
+# speed (spans.c): the same span with a transparent colour (the 0x486950 polygons)
+0x004a02d8
+# speed (spans.c): the row copy through a column table (scaled 2D layers)
+0x0048cc49
+0x0048c89a   # row copy through the column table, 255 transparent (GPU path: recorded)
+0x004829b0   # rectangle fill (the sky's bands; GPU path: recorded)
+0x0049f13c   # darkening rows (shadows; GPU path: recorded)
+0x00496510   # shape blit (GPU path: recorded)
+# The sky (0x43b298, horizon on) is drawn as quads; a quad is dropped whole when a corner's screen x is beyond
+# +-0x500 (1280: twice the 640 width). In the big picture (up to 3416 wide) the right part of the sky was dropped and
+# stayed black. The limit goes to +-0x2000 (8192); the fillers clip in x. (The quads wholly
+# right of the screen's right edge are dropped too: render.c sets that edge to the big width for the sky.)
+patch 0x0043b69c 0xfffffb00 0xffffe000
+patch 0x0043b6a8 0xfffffb00 0xffffe000
+patch 0x0043b6b4 0xfffffb00 0xffffe000
+patch 0x0043b6c0 0xfffffb00 0xffffe000
+patch 0x0043b757 0xfffffb00 0xffffe000
+patch 0x0043b763 0xfffffb00 0xffffe000
+patch 0x0043b76f 0xfffffb00 0xffffe000
+patch 0x0043b77b 0xfffffb00 0xffffe000
+patch 0x0043b6cb 0x500 0x2000
+patch 0x0043b6d7 0x500 0x2000
+patch 0x0043b6e3 0x500 0x2000
+patch 0x0043b786 0x500 0x2000
+patch 0x0043b792 0x500 0x2000
+patch 0x0043b79e 0x500 0x2000
+patch 0x0043b7aa 0x500 0x2000
+
+# View distance (distance.c): the most slices 28 -> 44; the arrays and tables that grow with it move to guest memory
+# with room for it: road-detail table 0x18060000 (256 classes x 64, stride 2^8), texture level 0x18070000, track vertex
+# arrays 0x18080000/88000/90000/98000 (2048 vertices), scenery arrays 0x180a0000/b0000/c0000/d0000 (room for 4096
+# vertices) and the scenery limit 180 -> 440. Found 2026-12-08 (PORTING-nfs1.md, view distance).
+0x0043f540   # loads the slices in view: the Original setting keeps 28
+patch 0x0043e51d 0x1c 0x2c
+patch 0x0044cc15 0x1c 0x2c
+patch 0x00438690 0x1c 0x2c
+patch 0x004558d1 0x1c 0x2c
+patch 0x0044c0f7 0x1c 0x2c
+patch 0x0044c0fc 0x1c 0x2c
+patch 0x0044c1bc 0x1c 0x2c
+patch 0x0044c1c5 0x1c 0x2c
+patch 0x0043ed21 0x7 0x8
+patch 0x0043ed26 0x4bba64 0x18060000
+patch 0x0044ad96 0x4c2f20 0x18070000
+patch 0x0044b088 0x4c2f20 0x18070000
+patch 0x0043ed9b 0x50503c 0x18080000
+patch 0x0044a2dd 0x50503c 0x18080000
+patch 0x0044aaf2 0x50503c 0x18080000
+patch 0x00449800 0x506860 0x18088000
+patch 0x00449806 0x506860 0x18088000
+patch 0x0044980d 0x506864 0x18088004
+patch 0x00449815 0x506868 0x18088008
+patch 0x00449821 0x506864 0x18088004
+patch 0x00449828 0x506868 0x18088008
+patch 0x0044a2eb 0x506860 0x18088000
+patch 0x0044ab33 0x506860 0x18088000
+patch 0x0044ab91 0x506860 0x18088000
+patch 0x0044ae5d 0x506860 0x18088000
+patch 0x0044b630 0x506860 0x18088000
+patch 0x0044a2f5 0x508084 0x18090000
+patch 0x0044ad14 0x508084 0x18090000
+patch 0x0044ae44 0x508084 0x18090000
+patch 0x0044b184 0x508084 0x18090000
+patch 0x0044b611 0x508084 0x18090000
+patch 0x0044aadd 0x510764 0x18098000
+patch 0x0044ab3e 0x510764 0x18098000
+patch 0x0044ab8b 0x510764 0x18098000
+patch 0x0044ad19 0x510764 0x18098000
+patch 0x0044a808 0xb4 0x1b8
+patch 0x0043ee6c 0x4fd134 0x180a0000
+patch 0x0043f093 0x4fd134 0x180a0000
+patch 0x0043f0b2 0x4fd138 0x180a0004
+patch 0x0043f0cd 0x4fd13c 0x180a0008
+patch 0x0043f0f2 0x4fd134 0x180a0000
+patch 0x0043f103 0x4fd138 0x180a0004
+patch 0x0043f11a 0x4fd13c 0x180a0008
+patch 0x0043f130 0x4fd134 0x180a0000
+patch 0x0043f141 0x4fd138 0x180a0004
+patch 0x0043f14e 0x4fd13c 0x180a0008
+patch 0x0043f168 0x4fd134 0x180a0000
+patch 0x0043f179 0x4fd138 0x180a0004
+patch 0x0043f18a 0x4fd13c 0x180a0008
+patch 0x0043f22d 0x4fd134 0x180a0000
+patch 0x0043f23f 0x4fd134 0x180a0000
+patch 0x0043f254 0x4fd138 0x180a0004
+patch 0x0043f267 0x4fd13c 0x180a0008
+patch 0x0043f27b 0x4fd134 0x180a0000
+patch 0x0043f28c 0x4fd138 0x180a0004
+patch 0x0043f299 0x4fd13c 0x180a0008
+patch 0x0044a504 0x4fd134 0x180a0000
+patch 0x0044ab1f 0x4fd134 0x180a0000
+patch 0x0044a595 0x4ffb64 0x180b0000
+patch 0x0044a691 0x4ffb6c 0x180b0008
+patch 0x0044a6ae 0x4ffb6c 0x180b0008
+patch 0x0044ab5a 0x4ffb64 0x180b0000
+patch 0x0044ad3c 0x4ffb64 0x180b0000
+patch 0x0044a5fc 0x502594 0x180c0000
+patch 0x0044a6bf 0x502594 0x180c0000
+patch 0x0044ad37 0x502594 0x180c0000
+patch 0x0044ab0e 0x50bae4 0x180d0000
+patch 0x0044ab66 0x50bae4 0x180d0000
+# The track's slices are unpacked into a ring of 64 (0x43e244) only 30 ahead of the camera ([0x5041e8], set at track load;
+# the reset threshold [0x5041e4] is that + 5): 46 covers 44 slices drawn plus the last node and fits the ring.
+patch 0x0043e5c4 0x1e 0x2e
+# The sky's panel window starts 4 1/8 panels left of the heading instead of 3 1/8 (render.c, f_0043b298).
+patch 0x0043b2b3 0x320000 0x420000

@@ -1,0 +1,12 @@
+# Hooks for recomp/x86lift.py --hooks (NFS2SEA.EXE). The hooks are defined in games/nfs2/*.c.
+0x00408720   # load FeData\pc\config\config.dat (defaults when missing): a pad's controls on the first run (nfs2.c)
+0x00431e20   # set the projection (stdcall: x0, y0, horizontal FOV, vertical FOV, width, height, flip): 16:9 (render.c)
+0x00431f50   # set the clip rectangle (stdcall: x0, y0, x1, y1, near, far): 16:9 (render.c)
+0x00479de0   # draw the start lights (screen-fixed shaded spheres): not shifted in 16:9 (render.c)
+0x0046dc90   # one race picture (eax: the view setting): 60 / 120 fps (fps60.c)
+0x00470070   # the race loop: its start tick (simtest.c)
+0x0045a060   # the timer samples the controls: race-timed test keys (simtest.c)
+0x00459e90   # an input check: the per-step test log (simtest.c)
+0x00422830   # the movie player (eax: the file name): Intro Movie Skip (nfs2.c)
+0x00449d40   # the camera's view for a picture (eax camera, edx out: position, matrix, translation; ebx view): 60 / 120 fps (fps60.c)
+0x00451d00   # the 130 Hz timer callback: the time the 65 Hz count changes (fps60.c)

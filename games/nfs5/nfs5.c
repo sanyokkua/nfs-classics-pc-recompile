@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Need for Speed Porsche Unleashed (PC, 2000): Porsche.exe of EA's patch 3.5 with the 3Dfx renderer Drivers\voodoo2z.dll
+ * (EA's THRASH interface over Glide 3), lifted as a module. */
+#include "../../runtime/win32/win32.h"
+#include "../../runtime/host/host.h"
+
+#include <string.h>
+
+const char game_title[] = "Need for Speed Porsche Unleashed (PC)";
+const char game_exe[] = "Porsche.exe";
+const char game_volume_label[] = "NFS5";
+
+extern const struct x86_fn_entry x86_functions_voodoo2[];
+extern const unsigned x86_function_count_voodoo2;
+
+
+/* ---- the gamepad. The game's Options > Controllers > default controller "Gamepad" binds: accelerate / brake joystick
+ * Y up / down, steer X, handbrake button 1, look behind 3, reset car 4, cameras 6, shift up 8, shift down 9 (seen in
+ * its Controllers page, 2026-12-09). The pad is shown to the game so that those defaults are a modern layout: Y is the
+ * triggers (RT up = accelerate, LT down = brake), X the left stick, the buttons A, -, X, Back, -, Y, -, RB, LB. The
+ * keyboard stays the game's default controller until the player picks Gamepad there (the game keeps it per player). */
+static void pad_profile(const HostJoy *p, DIJoy *o) {
+    o->axis[0] = p->lx;
+    int32_t y = 32768 + ((int32_t)p->lt - (int32_t)p->rt) / 2;
+    o->axis[1] = (uint32_t)(y < 0 ? 0 : y > 65535 ? 65535 : y);
+    o->axis[3] = p->rx;
+    o->axis[4] = p->ry;
+    static const int map[10] = { HOST_PAD_A, HOST_PAD_B, HOST_PAD_X, HOST_PAD_BACK, HOST_PAD_LSTICK, HOST_PAD_Y,
+                                 HOST_PAD_RSTICK, HOST_PAD_RB, HOST_PAD_LB, HOST_PAD_START };
+    for (int k = 0; k < 10; k++) o->buttons[k] = p->buttons >> map[k] & 1;
+    uint32_t b = p->buttons;
+    int u = b >> HOST_PAD_UP & 1, d = b >> HOST_PAD_DOWN & 1, l = b >> HOST_PAD_LEFT & 1, r = b >> HOST_PAD_RIGHT & 1;
+    o->pov = u && r ? 4500 : r && d ? 13500 : d && l ? 22500 : l && u ? 31500 : u ? 0 : r ? 9000 : d ? 18000 : l ? 27000 : 0xffffffffu;
+}
+
+static const char *const controls[][3] = {
+    { "Pad set-up", "Options > Controllers", "Once per player: default controller > Gamepad. The game's own page changes any control." },
+    { "Accelerate / Brake", "RT  /  LT", "By how far the trigger is pressed." },
+    { "Steering", "Left stick", "" },
+    { "Handbrake", "A", "" },
+    { "Shift Up / Down", "RB  /  LB", "With manual shifting." },
+    { "Cameras", "Y", "" },
+    { "Look Behind", "X", "" },
+    { "Reset Car", "Back", "" },
+    { "Pause / Menu: Back", "B  /  Start  (Esc)", "As the Esc key." },
+    { "Menus", "Mouse", "The game's menus are worked with the mouse." },
+};
+
+void nfs5_render_setup(void);   /* render.c */
+void nfs5_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
+
+void game_setup(void) {
+    nfs5_render_setup();
+    nfs5_fps60_setup();
+    dinput_joy_profile = pad_profile;
+    host_controls_info(controls, sizeof controls / sizeof controls[0]);
+    host_pad_key(HOST_PAD_B, 0x1b);
+    host_pad_key(HOST_PAD_START, 0x1b);
+    static const char *const intro[] = { "earts-av.mad", "inPC-av.mad", NULL }; win32_skip_intro_movies(intro);
+    /* the renderer of an installed game (game.json "modules") */
+    if (win32_load_module("Drivers\\voodoo2z.dll", 0x10a00000u, x86_functions_voodoo2, x86_function_count_voodoo2))
+        x86_fatal("Drivers\\voodoo2z.dll missing");
+    static const char key[] = "SOFTWARE\\Electronic Arts\\Need for Speed - Porsche Unleashed";
+    win32_reg_set_string(key, "Thrash Driver", "voodoo2");
+    win32_reg_set_string(key, "Install Dir", "C:\\NFS");
+    win32_reg_set_string(key, "CD Drive", "D:\\");
+}

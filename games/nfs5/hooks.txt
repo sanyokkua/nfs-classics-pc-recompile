@@ -1,0 +1,25 @@
+# Hooks for recomp/x86lift.py --hooks (Porsche.exe 3.5). The hooks are defined in games/nfs5/*.c.
+# Functions reached only through vtables (.rdata) whose body holds an assert's int3 ("test eax, eax; je +1; int3"):
+# the scan rejects a pointer-only seed that reaches int3, so they are named here (each starts push ebp; mov ebp, esp)
+seed 0x445520
+seed 0x445b10
+seed 0x446130
+seed 0x446530
+seed 0x446e80
+seed 0x448cc0
+seed 0x448f00
+seed 0x448f80
+seed 0x449390
+seed 0x449910
+seed 0x4499e0
+0x00414ff0   # one race step: race-timed test keys, freeze, step log (simtest.c)
+0x004a45d0   # one world tick: race-timed test keys, freeze, tick log (simtest.c)
+0x005391b0   # a camera perspective: Hor+ widening (render.c)
+0x00413cf0   # a race set-up: the game wide screen held off with the port Aspect (render.c)
+0x004152e0   # a race: the test lockstep starts and ends (simtest.c)
+0x004b0fa0   # called at the top of each race frame (and elsewhere): the test lockstep (simtest.c)
+0x005a17c9   # rand(): the test seed for a race's set-up (simtest.c)
+0x005a17bc   # srand(): the end of the test seed's span (simtest.c)
+0x004eeda0   # a car's set-up: the start of the test seed's span (simtest.c)
+0x004689c0   # a race picture: 60 / 120 fps (fps60.c)
+0x004611a0   # the picture's view from its camera: the blended camera (fps60.c)

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "The Need for Speed: Special Edition",
+  "system": "PC",
+  "type": "recomp",
+  "original": {
+    "revision": "Windows build (NFS_WIN.EXE)",
+    "sha1": "1f35bdd742c12a9ce725e98f6a82217f76ed017e"
+  },
+  "project": "Need for Speed Classics PC for Mac",
+  "status": "playable",
+  "targets": [
+    "macOS"
+  ],
+  "toolchain": "Own x86 lifter (Capstone) and Win32/Glide runtime",
+  "approach": "Static recompilation of the Windows x86 executable to C, with a Win32 and 3Dfx Glide runtime on Metal and Vulkan (MoltenVK)",
+  "started": "2026-12-06",
+  "maintainers": [
+    {
+      "name": "sanyokkua",
+      "link": "https://github.com/sanyokkua"
+    }
+  ],
+  "links": [
+    {
+      "label": "Releases",
+      "url": "https://github.com/sanyokkua/nfs-classics-pc-recompile/releases"
+    },
+    {
+      "label": "Porting kit",
+      "url": "https://github.com/sanyokkua/porting-kit"
+    }
+  ],
+  "tags": [
+    "nfs",
+    "need-for-speed",
+    "racing",
+    "x86",
+    "win32",
+    "glide",
+    "apple-silicon",
+    "metal"
+  ],
+  "notes": "Windows build (NFS_WIN.EXE). Playable, but it hung once in a play-test (cause not found) and the steering wheel is drawn wrong in some cars. 60 and 120 fps are experimental; Original is the tested mode. Intro cannot be skipped."
+}

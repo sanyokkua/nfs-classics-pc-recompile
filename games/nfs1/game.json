@@ -1,0 +1,13 @@
+{
+  "title": "The Need for Speed SE (PC)",
+  "edition": "Special Edition (PC CD-ROM, 1996): the Windows build NFS_WIN.EXE",
+  "exe": "NFS_WIN.EXE",
+  "exe_sha1": [
+    "1f35bdd742c12a9ce725e98f6a82217f76ed017e"
+  ],
+  "other_exes": {
+    "NFS_DOS.EXE": "the DOS build",
+    "NFS.EXE": "the DOS build, as unpacked copies carry it"
+  },
+  "icon": "NFSICONN.ICO"
+}

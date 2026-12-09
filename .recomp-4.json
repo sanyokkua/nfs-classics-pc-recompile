@@ -1,0 +1,46 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Need for Speed: High Stakes",
+  "system": "PC",
+  "type": "recomp",
+  "original": {
+    "region": "USA",
+    "revision": "nfs4.exe of VEG's Modern Patch (no copy protection)",
+    "sha1": "42de6dfda4a5f86d7b83474bb4f64af8fa5e1b98"
+  },
+  "project": "Need for Speed Classics PC for Mac",
+  "status": "playable",
+  "targets": [
+    "macOS"
+  ],
+  "toolchain": "Own x86 lifter (Capstone) and Win32/Glide runtime",
+  "approach": "Static recompilation of the Windows x86 executable to C, with a Win32 and 3Dfx Glide runtime on Metal and Vulkan (MoltenVK)",
+  "started": "2026-12-06",
+  "maintainers": [
+    {
+      "name": "sanyokkua",
+      "link": "https://github.com/sanyokkua"
+    }
+  ],
+  "links": [
+    {
+      "label": "Releases",
+      "url": "https://github.com/sanyokkua/nfs-classics-pc-recompile/releases"
+    },
+    {
+      "label": "Porting kit",
+      "url": "https://github.com/sanyokkua/porting-kit"
+    }
+  ],
+  "tags": [
+    "nfs",
+    "need-for-speed",
+    "racing",
+    "x86",
+    "win32",
+    "glide",
+    "apple-silicon",
+    "metal"
+  ],
+  "notes": "An installed game with VEG's Modern Patch (nfs4.exe). The CD's executable is copy-protected and not supported. Playable and fine. 60 and 120 fps are experimental; Original is the tested mode. macOS 15 or newer, Apple Silicon."
+}

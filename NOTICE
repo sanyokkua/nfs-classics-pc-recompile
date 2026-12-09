@@ -1,0 +1,29 @@
+Need for Speed Classics PC for Mac
+Copyright (C) 2026 Oleksandr Kostenko and contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version
+(GPL-3.0-or-later). The full text of version 3 is in COPYING. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+The game's program is turned into C by this project's own x86 lifter (recomp/x86lift.py, with its loader and scanner in
+recomp/), and the Windows, DirectX, Glide and sound calls the game makes are answered by this project's own runtime
+(runtime/); both are written for this project and no other port's runtime or recompiler is vendored in it. The lifter decodes
+x86 with Capstone by Nguyen Anh Quynh (https://github.com/capstone-engine/capstone, BSD-3-Clause,
+LICENSES/BSD-3-Clause-Capstone.txt), used unchanged as its published arm64 wheel. The runtime opens its window and reads
+input and sound through SDL3 by Sam Lantinga and contributors (https://github.com/libsdl-org/SDL, Zlib,
+LICENSES/Zlib-SDL3.txt) and draws through Vulkan on Metal with MoltenVK by the Khronos Group
+(https://github.com/KhronosGroup/MoltenVK, Apache-2.0, LICENSES/Apache-2.0-MoltenVK.txt). Their files keep their authorship.
+Anyone reusing this project's code: keep this credit, and the links to their projects, with it.
+
+The installer model (a kit that builds the game on the player's Mac from their own disc), the kit, build and icon scripts
+adapt those of NFSU2Deadware by LeoDeadware (https://github.com/LeoDeadware/NFSU2Deadware, MIT,
+LICENSES/MIT-NFSU2Deadware.txt). The settings menu follows the design of SpeedBreaker's by project(u) (GPL-3.0-or-later) and
+draws with Dear ImGui (MIT, LICENSES/MIT-imgui.txt) in Roboto Medium (Apache-2.0, LICENSES/Apache-2.0-Roboto.txt).
+Third-party libraries: THIRD_PARTY_NOTICES.md.
+
+No game code or data is part of this project or its releases: the game is built on the player's Mac from their own disc image
+of the Windows game. Need for Speed, the game titles and Electronic Arts are trademarks of Electronic Arts Inc.;
+Porsche is a trademark of Dr. Ing. h.c. F. Porsche AG; Windows is a trademark of Microsoft. This is an unofficial fan
+project, not affiliated with or endorsed by Electronic Arts, Porsche, Microsoft or the games' other developers or publishers.
