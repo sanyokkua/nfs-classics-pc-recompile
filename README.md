@@ -111,8 +111,9 @@ camera, **X** look behind; in NFS II SE and NFS III **A** is the handbrake and a
 left stick press the horn, a right stick press the lights and **Back** resets the car. In menus **A** is Enter, **B** and
 **Start** are Esc, the d-pad moves. The keyboard and mouse work as in the original games, and each game's own Options
 screen can change the controls. The settings menu's Controls page remaps the pad and the keys of the game you play, and has
-Vibration and Reset Controls. In Porsche
-Unleashed the pad works once **Gamepad** is picked in the game's Options > Controllers (RT gas, LT brake, A handbrake).
+Vibration and Reset Controls. In Porsche Unleashed the menus are worked with a pointer: the left stick or d-pad moves
+it and **A** clicks. In races the pad works once per player, in the game's Options > Controllers: **default controller**
+> **Gamepad**, then **reset defaults** (RT gas, LT brake, A handbrake).
 
 ### The settings menu
 
