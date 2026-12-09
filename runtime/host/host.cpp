@@ -1113,6 +1113,7 @@ namespace
     void *g_mix_user;
     SDL_AudioStream *g_astream;
     FILE *g_wav;
+    std::atomic<int> g_audio_period{0};
 
     // Master Volume and Mute, then NFSPC_WAV: the file holds what goes to the speakers.
     void AudioOut(int16_t *buf, int frames_n)
@@ -1140,6 +1141,18 @@ namespace
 
     void SDLCALL AudioCb(void *, SDL_AudioStream *s, int need, int)
     {
+        static const bool log = getenv("NFSPC_AUDIO_LOG") != nullptr;
+        if (log) {   // the callback's size and spacing, once a second (NFSPC_AUDIO_LOG)
+            static uint64_t t0, last; static int n, maxneed; static double maxgap;
+            const uint64_t now = host_ticks_ns();
+            if (last) maxgap = std::max(maxgap, (now - last) / 1e6);
+            last = now; n++; maxneed = std::max(maxneed, need / 4);
+            if (!t0) t0 = now;
+            if (now - t0 >= 1000000000ull) {
+                fprintf(stderr, "[host] audio callbacks %d, largest %d frames, largest gap %.1f ms\n", n, maxneed, maxgap);
+                t0 = now; n = 0; maxneed = 0; maxgap = 0;
+            }
+        }
         int16_t buf[4096];
         while (need > 0) {
             int frames_n = std::min(need / 4, 1024);
@@ -1424,16 +1437,30 @@ void host_audio_start(host_mix_fn fn, void *user)
         pthread_t t;
         pthread_create(&t, nullptr, NullAudio, nullptr);
         pthread_detach(t);
+        g_audio_period = 441;
     }
     if (g_headless || g_astream)
         return;
     SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, 44100 };
+    // a short device period (256 frames, 5.8 ms): the mixer is pulled in small steps, so a game that writes its
+    // stream just ahead of the play cursor (Porsche Unleashed: 30 ms) is never overtaken by one large pull (1024
+    // frames by default: the last lap of its ring was heard again, an echo). The device may give another size.
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
     g_astream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, AudioCb, nullptr);
-    if (g_astream)
+    if (g_astream) {
+        SDL_AudioSpec dev; int frames = 0;
+        if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(g_astream), &dev, &frames))
+        {
+            fprintf(stderr, "[host] audio device %d Hz, %d frames a period\n", dev.freq, frames);
+            g_audio_period = frames > 0 && dev.freq > 0 ? (int)((int64_t)frames * 44100 / dev.freq) : 1024;
+        } else g_audio_period = 1024;
         SDL_ResumeAudioStreamDevice(g_astream);
+    }
     else
         fprintf(stderr, "[host] no audio: %s\n", SDL_GetError());
 }
+
+int host_audio_period(void) { return g_audio_period.load(); }
 
 // ---- the overlay's host part (main thread)
 void overlay_host_fullscreen(int on)

@@ -77,6 +77,9 @@ void host_rumble(int index, float low, float high, int ms);
 /* sound: a mixer callback the host calls from its audio thread with 44.1 kHz stereo s16 frames to fill */
 typedef void (*host_mix_fn)(int16_t *out, int frames, void *user);
 void host_audio_start(host_mix_fn fn, void *user);
+/* frames (44.1 kHz) the mixer is asked for at once: the device period (441 headless, 0 before the start) */
+int host_audio_period(void);
+
 
 /* time */
 uint64_t host_ticks_ns(void);
