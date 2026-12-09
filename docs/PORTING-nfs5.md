@@ -132,7 +132,7 @@ The renderer is `Drivers\voodoo2z.dll` in an installed game (SHA-1 `1d318694…`
   Build: 3.5 at 60 and 120: each passed as above.
   The countdown's crosshair lines are the game's own (the same in an Original shot). Not seen: smoothness on a real
   60/120 Hz screen (GPU path), split screen, the in-car and other camera modes beyond one cut per race start.
-- Not built: a menu cursor for the pad, choosing Gamepad automatically.
+- Not built: choosing Gamepad automatically (a pad pointer for the menus since section 9).
 
 ## 6. Installer (2026-12-09, dev DMG, throwaway HOME, `NFSPC_NO_UI=1`)
 
@@ -260,6 +260,54 @@ counter. Checked in a throwaway HOME with a copy of the owner's saves; dev DMG, 
 - Main and the fixed build, 2 headless runs each with the section 4 test aids: all four give
   `[sim] tick 1664 (step 833): hash 8bb23b16 of the cars`.
 
+## 9. Second play-test: menu sound looping, gamepad (2026-12-10)
+
+Report: after clicking menu buttons the click sound repeated in a loop; the pad opened the port's settings menu but
+did not control the game (menus, races). Two phone recordings with sound.
+
+### Menu sound looping
+
+- Recordings: the audio's autocorrelation has its peak at 400-402 ms (and 800 ms) in the looping parts (main menu,
+  and once in a race), the length of the game's sound ring. The game had stopped filling the ring and the old lap
+  (the last clicks) played again.
+- Cause: the game's mixer thread (0x58f880) loops: EnterCriticalSection 0x6b1800, fill (0x58f8f0), Leave, `Sleep`
+  of byte 0x6b48e1 ms. The fill reads only the write cursor (`GetCurrentPosition(buf, NULL, &write)`) and fills from
+  its last end to write + dword 0x6ad790. Two modes (`NFSPC_WATCH`): 32 kHz, 51200-byte ring, sleep 8 ms, 5 ms past
+  the write cursor; while the front end loads, 16 kHz, 25600-byte ring, sleep 50 ms, 5 ms past. With the write cursor
+  21 ms ahead of the play cursor, each 50 ms sleep let the play cursor pass the written end: about 1860-4200 stale
+  frames a second in the 16 kHz phase (`NFSPC_AUDIO_LOG`). The trace shows each fill starting behind the play cursor.
+  A critical-section stall was ruled out (no wait over 5 ms on any critical section).
+- Fix: a game can tell the runtime its wait between fills (`dsound_fill_interval_ms`, `runtime/win32/dsound.c`); the
+  write cursor is that much further ahead (at most half the buffer). Porsche Unleashed returns its own sleep byte
+  (`games/nfs5/nfs5.c`): the write cursor is about 29 ms ahead at 32 kHz and 71 ms at 16 kHz. Microsoft documents
+  the write cursor as typically about 15 ms ahead; the game's 50 ms sleep needs more than that, so the lead follows the
+  game's own wait instead of a fixed value.
+- Evidence (windowed, owner's saves): 16 kHz phase, main 4200 stale frames a second, fixed 0; races and menus at
+  32 kHz 0, except a few ms of stale sound when the game's sound thread pauses at loads (up to about 80 ms, seen once
+  in a race: 142 frames). The 16 kHz phase in these runs lasted about 2 s; how long it lasted in the owner's play is
+  not known.
+
+### Gamepad
+
+- Menus: the game's menus take only the mouse (window messages). New `host_pad_pointer(active)`: while the game says
+  so, the left stick (speed by deflection, full: the screen's width a second) and the d-pad move the game's pointer and
+  A is the left button; Porsche Unleashed turns it on outside races. Checked headless with the test pad: the pointer
+  moves to "continue", A opens the main menu.
+- Races: the game reads the joystick only when the player's controls are on it. In Options > Controllers, picking
+  default controller Gamepad changes nothing by itself; "reset defaults" then puts the joystick on every control
+  (shots of the page before and after). Fresh player and the owner's player: Keyboard (no joystick reads in a race).
+  After both steps (test pad): RT held, about 90 km/h in 3rd gear at 0:22 (shot). The port's help row and the README
+  named only the first step; both now name both.
+- The owner's log shows the PS4 controller found at start, so the game was offered the joystick.
+
+### Other games and the car simulation
+
+- nfs1-nfs4 from the branch's dev DMG, 30 s windowed each: 256-frame device, longest callback gap 10.7-13.1 ms, 0
+  stale frames (nfs2-nfs4 streams); the test pad's d-pad down and A give the keys Down and Enter in every game. They do
+  not set `dsound_fill_interval_ms` or the pad pointer, so their write cursor and menus are as before.
+- Car simulation (section 4 aids, same HOME and player): main and the branch, 2 runs each, all
+  `[sim] tick 1664 (step 833): hash 22d31f9b of the cars`.
+
 ## Not verified / open
 
 - Saving: profiles are written (log "Saving for TEST"); loading them back in a new start is not tested.
@@ -267,6 +315,9 @@ counter. Checked in a throwaway HOME with a copy of the owner's saves; dev DMG, 
 - The installer's two dialogs for the missing CD data were checked only as compiled AppleScript (`osacompile`), not
   clicked; the flow behind them was run with `NFSPC_IMPORT_CD`.
 - Creating a player in a copy of the owner's installed folder fails (section 7).
+- Section 9: the pad pointer was checked with the test pad only (not with a real pad by hand); the race's pause menu
+  has no pad pointer (B and Start are Esc); the game is not switched to Gamepad automatically (the owner's decision is
+  open). A few ms of stale sound remain when the game's sound thread pauses at loads.
 - The front end runs unthrottled headless (about 250 pictures a second).
 - Race motion (section 8): a few steps a second are never shown; the beat between the game's steps, its pictures and
   the screen's refresh is not fixed.

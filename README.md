@@ -201,8 +201,9 @@ To remove a game, delete its app from Applications and its folder.
 - **Porsche Unleashed:** the race's motion is not fully even: the game moves the cars 64 times a second and draws about
   100 pictures a second, so on a 120 Hz screen a few steps a second are never shown. A short sound glitch can be heard
   while the game loads (its own sound thread pauses). After "continue" at the start there are about 3 s without a
-  picture: the game's own speed test of the computer. The game's own "create player" fails in a copy of an installed
-  game folder that already holds players.
+  picture: the game's own speed test of the computer. The pad drives races only after it is set up once per player in
+  the game's Options > Controllers (Gamepad, then reset defaults); it is not chosen automatically. The game's own
+  "create player" fails in a copy of an installed game folder that already holds players.
 - **NFS III in 16:9 and 16:10:** the in-car cockpit is stretched to the screen's width (1.2x at 16:10, 1.33x at 16:9);
   the top panels, mirror and standings stay in the 4:3 middle, and the start-light bar under the mirror sits a little to
   the left of it. Track shapes changing a short way ahead (pop-in) come from the game's View Distance at Far: Options >
