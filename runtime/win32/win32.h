@@ -92,6 +92,9 @@ void ddraw_frame_end_discard(void);              /* the frame is not shown (a ga
 void win32_unlocked_sleep_ns(uint64_t ns);
 extern volatile int win32_woken;                 /* threads a SetEvent released that have not got the guest lock yet */
 void win32_init_dsound(void);
+/* a game whose sound thread fills its stream only every so often (from the write cursor on) sets this: the ms it
+ * waits between fills now. The write cursor is kept that much further ahead (dsound.c). NULL: none. */
+extern uint32_t (*dsound_fill_interval_ms)(void);
 void win32_init_winmm(void);
 void win32_init_stubs(void);
 /* module.c: a game DLL lifted as a second module (file name inside the game folder, the base it was lifted for, its

@@ -200,6 +200,7 @@ static void b_GetCaps(X86 *c) {
     wr32(p + 16, 0);
     RET(c, 2, DS_OK);
 }
+uint32_t (*dsound_fill_interval_ms)(void);
 static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
     uint32_t size = b->d ? b->d->size : 0, bl = (uint32_t)blk(b);
     pthread_mutex_lock(&mix_mu);
@@ -211,7 +212,12 @@ static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
      * written, the last lap of its ring again (an echo, a piece repeating). */
     int period = host_audio_period();
     uint32_t lead_ms = (uint32_t)((period > 0 ? period : 1024) * 1000 / 44100) + 15;
+    /* plus the game's own wait between fills: Porsche Unleashed sleeps 50 ms between fills while its menu movie plays
+     * (16 kHz) and writes only 5 ms past the write cursor; with 21 ms the play cursor ran into its 400 ms old sound
+     * every fill (the last clicks looping) */
+    if (dsound_fill_interval_ms) lead_ms += dsound_fill_interval_ms();
     if (playing) lead = ((uint32_t)b->rate * lead_ms / 1000) * bl;
+    if (size && lead > size / 2) lead = size / 2 / bl * bl;   /* never more than half the buffer */
     if (size && p >= size) p = 0;
     *play = p;
     *write = size ? (p + lead) % size : 0;
@@ -219,8 +225,8 @@ static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
 static void b_GetCurrentPosition(X86 *c) {
     Buf *b = B(c);
     uint32_t p, w;
-    TRACE("IDirectSoundBuffer::GetCurrentPosition");
     cursors(b, &p, &w);
+    TRACE("IDirectSoundBuffer::GetCurrentPosition play=%u write=%u", p, w);
     b->last_play = p;
     if (ARG(1)) wr32(ARG(1), p);
     if (ARG(2)) wr32(ARG(2), w);

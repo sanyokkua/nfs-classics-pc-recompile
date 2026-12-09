@@ -46,6 +46,10 @@ static const char *const controls[][3] = {
     { "Menus", "Mouse", "The game's menus are worked with the mouse." },
 };
 
+/* the sound thread (0x58f880) sleeps this many ms between fills of its stream (8 at 32 kHz, 50 at 16 kHz while a menu
+ * movie plays) and fills from the write cursor to 5 ms past it (0x58f8f0) */
+static uint32_t sound_fill_interval_ms(void) { return M[0x6b48e1]; }
+
 void nfs5_render_setup(void);   /* render.c */
 void nfs5_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
 
@@ -53,6 +57,7 @@ void game_setup(void) {
     nfs5_render_setup();
     nfs5_fps60_setup();
     dinput_joy_profile = pad_profile;
+    dsound_fill_interval_ms = sound_fill_interval_ms;
     host_controls_info(controls, sizeof controls / sizeof controls[0]);
     host_pad_key(HOST_PAD_B, 0x1b);
     host_pad_key(HOST_PAD_START, 0x1b);
