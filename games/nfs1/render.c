@@ -450,9 +450,36 @@ void f_0044cc74(X86 *c) {
 enum { BAR_ROWS = 32, BAR_L = 254, BAR_R = 404, BAR_FILL = 403, TACH_X1 = 170, TACH_Y0 = 284, MAP_X0 = 512, MAP_Y0 = 300,
        BAND_TILE = 256, DASH_X0 = 492 };
 static int stretch_column(int u, int u0, int u1, int h0, int h1) { return h0 + (u - u0) * (h1 - h0) / (u1 - u0); }
+/* the start lights (before the start, in place of the HUD bar): 5 boxes LIGHT_W wide, LIGHT_GAP apart, from x 0 to 639,
+ * each with a LIGHT_RIM wide rim. In the wide picture they are 5 equal boxes over the whole width: the rims keep their
+ * shape, the inside is stretched, the gaps stay LIGHT_GAP wide. */
+enum { LIGHT_W = 120, LIGHT_GAP = 10, LIGHT_RIM = 6, LIGHT_ROW0 = 1, LIGHT_ROW1 = 28 };
+static int frame_lights;
+static int lights_shown(const uint8_t *px, int pitch) {
+    for (int v = LIGHT_ROW0; v <= LIGHT_ROW1; v++) {
+        const uint8_t *r = px + v * pitch;
+        uint8_t rim = r[0], gap = r[LIGHT_W + LIGHT_GAP / 2];
+        if (rim == gap) return 0;
+        for (int i = 0; i < 5; i++) {
+            int x = i * (LIGHT_W + LIGHT_GAP);
+            if (r[x] != rim || r[x + LIGHT_W - 1] != rim) return 0;
+            if (i < 4 && (r[x + LIGHT_W] != gap || r[x + LIGHT_W + LIGHT_GAP - 1] != gap)) return 0;
+        }
+    }
+    return 1;
+}
+static int lights_column(int u) {
+    int step = LIGHT_W + LIGHT_GAP, i = u * 5 / (frame_w1 + LIGHT_GAP);
+    int s = i * (frame_w1 + LIGHT_GAP) / 5, w = (i + 1) * (frame_w1 + LIGHT_GAP) / 5 - LIGHT_GAP - s, o = u - s, x = i * step;
+    if (o >= w) return x + LIGHT_W + (o - w);                      /* the gap */
+    if (o < LIGHT_RIM) return x + o;
+    if (o >= w - LIGHT_RIM) return x + LIGHT_W - (w - o);
+    return stretch_column(o, LIGHT_RIM, w - LIGHT_RIM, x + LIGHT_RIM, x + LIGHT_W - LIGHT_RIM);
+}
 static int hud_column(int u, int v) {
     int ox = frame_ox1, e = COCKPIT_EDGE, right = u - 2 * ox, h = u - ox;
     if (frame_w1 == 640) return u;
+    if (v < BAR_ROWS && frame_lights) return lights_column(u);
     if (v < BAR_ROWS) return u < BAR_L ? u : right >= BAR_R ? right : h >= BAR_L && h < BAR_R ? h : BAR_FILL;
     if (frame_cockpit) {
         if (u < ox + e) return stretch_column(u, 0, ox + e, 0, e);
@@ -594,6 +621,7 @@ static int compose(const uint8_t *px, int pitch, const uint32_t pal[256]) {
         }
     }
     compose_cpu_shot = NULL;
+    frame_lights = frame_w1 != 640 && lights_shown(px, pitch);
     RowsFrame *f = frame_gpu ? nfs1_gpu_pending() : NULL;
     if (f) {
         ComposeJob job = { px, pitch, pal };
