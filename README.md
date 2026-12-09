@@ -42,7 +42,7 @@ Tested on an M1 Pro with a controller and the keyboard. All five games are playa
 | Need for Speed II SE | Fine |
 | Need for Speed III Hot Pursuit | Fine |
 | Need for Speed: High Stakes | Fine |
-| Need for Speed Porsche Unleashed | Playable, with performance problems: picture and sound stutter, and it is not smooth even when the fps counter shows a high number |
+| Need for Speed Porsche Unleashed | Playable. The race's motion is not fully even (a few of the game's steps a second are not shown) |
 
 - **60 and 120 fps are experimental in every game.** Pacing can be uneven and pictures can be dropped. **Original** is the
   tested mode and the default in every game. The in-game labels say "(experimental)".
@@ -197,9 +197,11 @@ To remove a game, delete its app from Applications and its folder.
   Escape, Space and Return do nothing and the port has no skip-intro setting. 60 and 120 are 66.7 and 133.3 pictures a
   second by design; at 120 the FPS counter shows 133 while about 95 are shown. At Original it shows 34 a second with a
   few hitches over 50 ms (14 to 19 in 15 s). With Race drawing set to CPU, 3x and 4x drop frames (measured 2026-12-07).
-- **Porsche Unleashed:** performance problems. Picture and sound stutter, and the race is not smooth even when the fps
-  counter shows a high number. The game's own "create player" fails in a copy of an installed game folder that already
-  holds players.
+- **Porsche Unleashed:** the race's motion is not fully even: the game moves the cars 64 times a second and draws about
+  100 pictures a second, so on a 120 Hz screen a few steps a second are never shown. A short sound glitch can be heard
+  while the game loads (its own sound thread pauses). After "continue" at the start there are about 3 s without a
+  picture: the game's own speed test of the computer. The game's own "create player" fails in a copy of an installed
+  game folder that already holds players.
 - **NFS III in 16:9 and 16:10:** the in-car cockpit is stretched to the screen's width (1.2x at 16:10, 1.33x at 16:9);
   the top panels, mirror and standings stay in the 4:3 middle, and the start-light bar under the mirror sits a little to
   the left of it. Track shapes changing a short way ahead (pop-in) come from the game's View Distance at Far: Options >

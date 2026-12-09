@@ -3,6 +3,16 @@
 Short and honest, for players: what changed that they can see, in plain words. "Updated runtime" when nothing visible
 changed. Installed an earlier version? Say so: "open the new installer and choose Rebuild; your saves and settings stay."
 
+## Unreleased
+
+- **Porsche Unleashed, races at 1600 x 1200 and other screen sizes wider than 1024:** the race starts again (the app quit
+  as the race began).
+- **Porsche Unleashed sound:** no more echo or pieces of sound repeating. Every game now hands its sound to the Mac in
+  smaller pieces (5.8 ms instead of 23 ms); the other four games sound as before (measured: no gaps, nothing replayed).
+- Porsche Unleashed input was measured: a key's answer reaches the screen in about 30 ms, as before; the delay felt in
+  play was most likely the echo. The race's motion is not fully even yet (see Known issues).
+- Installed 0.1.1? Open the new installer and choose Rebuild; your saves and settings stay.
+
 ## 0.1.1 — 2026-12-09
 
 - NFS SE, Race aspect 16:9 and 16:10:

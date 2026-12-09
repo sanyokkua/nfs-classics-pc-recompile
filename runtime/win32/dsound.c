@@ -48,6 +48,12 @@ typedef struct Buf {
     uint32_t freq;                               /* 0 = the format's own rate */
     int playing, looping;
     double pos;                                  /* in source frames */
+    /* NFSPC_AUDIO_LOG: a streamed buffer's frames written (sequential Locks) and played, and played-but-not-written */
+    double played;
+    uint64_t written, stale;
+    uint32_t next_off;
+    int streamed;
+    uint32_t last_play;                          /* the play cursor last reported to the game */
 } Buf;
 
 #define MAXBUFS 256
@@ -57,6 +63,8 @@ static Buf *mixbufs[MAXBUFS];
 static int nmixbufs;
 static struct { MixSourceFn fn; void *user; } sources[MAXSRC];
 static int nsources, audio_started;
+static int audio_log = -1;
+static int pull_max, pull_n;                     /* mixer pulls (frames) since the last audio log line; mix_mu */
 
 static inline int blk(const Buf *b) { return b->ch * (b->bits / 8); }
 
@@ -77,6 +85,7 @@ static void mix_buf(Buf *b, int32_t *acc, int frames) {
     if (b->pan > 0) gl *= powf(10.0f, -(float)b->pan / 2000.0f);
     if (b->pan < 0) gr *= powf(10.0f, (float)b->pan / 2000.0f);
     int stereo = b->ch == 2;
+    double played0 = b->played;
     for (int i = 0; i < frames; i++) {
         if (b->pos >= nframes) {
             if (b->looping) b->pos = fmod(b->pos, (double)nframes);
@@ -92,12 +101,21 @@ static void mix_buf(Buf *b, int32_t *acc, int frames) {
         acc[2 * i] += (int32_t)(l * gl);
         acc[2 * i + 1] += (int32_t)(r * gr);
         b->pos += step;
+        b->played += step;
     }
+    if (b->streamed && b->played > (double)b->written)
+        b->stale += (uint64_t)(b->played - (played0 > (double)b->written ? played0 : (double)b->written));
 }
 
 static void mixer(int16_t *out, int frames, void *user) {
     (void)user;
     int32_t acc[2 * 1024];
+    if (audio_log > 0) {
+        pthread_mutex_lock(&mix_mu);
+        if (frames > pull_max) pull_max = frames;
+        pull_n++;
+        pthread_mutex_unlock(&mix_mu);
+    }
     while (frames > 0) {
         int n = frames > 1024 ? 1024 : frames;
         memset(acc, 0, sizeof(int32_t) * 2 * (size_t)n);
@@ -112,6 +130,7 @@ static void mixer(int16_t *out, int frames, void *user) {
 }
 
 static void audio_ensure(void) {
+    if (audio_log < 0) audio_log = getenv("NFSPC_AUDIO_LOG") ? atoi(getenv("NFSPC_AUDIO_LOG")) : 0;
     pthread_mutex_lock(&mix_mu);
     int start = !audio_started;
     audio_started = 1;
@@ -187,7 +206,12 @@ static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
     uint32_t p = (uint32_t)b->pos * bl, lead = 0;
     int playing = b->playing;
     pthread_mutex_unlock(&mix_mu);
-    if (playing) lead = ((uint32_t)b->rate / 100) * bl;
+    /* the write cursor: one mixer pull (the audio device's period) plus 15 ms ahead of the play cursor. A game writes
+     * from there on (Porsche Unleashed 20 ms past it); with a fixed 10 ms one pull of 23 ms played past what it had
+     * written, the last lap of its ring again (an echo, a piece repeating). */
+    int period = host_audio_period();
+    uint32_t lead_ms = (uint32_t)((period > 0 ? period : 1024) * 1000 / 44100) + 15;
+    if (playing) lead = ((uint32_t)b->rate * lead_ms / 1000) * bl;
     if (size && p >= size) p = 0;
     *play = p;
     *write = size ? (p + lead) % size : 0;
@@ -197,6 +221,7 @@ static void b_GetCurrentPosition(X86 *c) {
     uint32_t p, w;
     TRACE("IDirectSoundBuffer::GetCurrentPosition");
     cursors(b, &p, &w);
+    b->last_play = p;
     if (ARG(1)) wr32(ARG(1), p);
     if (ARG(2)) wr32(ARG(2), w);
     RET(c, 3, DS_OK);
@@ -231,6 +256,43 @@ static void b_GetStatus(X86 *c) {
     RET(c, 2, DS_OK);
 }
 static void b_Initialize(X86 *c) { TRACE("IDirectSoundBuffer::Initialize"); RET(c, 3, DSERR_ALREADYINIT); }
+/* NFSPC_AUDIO_LOG=1: a looping buffer the game fills in order (its own mixer's stream) is followed: frames written
+ * by its Locks against frames the mixer has played. Once a second: the smallest and the mean lead (written - played)
+ * at the game's Locks in ms, frames played that were not written yet (stale: the last lap's sound again), and the
+ * mixer's pulls (count, largest in frames at 44.1 kHz). */
+static void stream_account(Buf *b, uint32_t off, uint32_t bytes) {
+    static uint64_t t0; static double lead_min = 1e9, lead_sum, ahead_max; static int lead_n; static uint64_t stale0;
+    uint32_t bl = (uint32_t)blk(b), size = b->d->size;
+    pthread_mutex_lock(&mix_mu);
+    if (!b->streamed) { if (off == 0 && bytes == size) {
+        b->streamed = 1; b->written = 0; b->next_off = 0;   /* the full Lock clears; the stream starts at 0 */
+        x86_log("[audio] stream buffer %u bytes, %d Hz, %d ch, %d bit (%.1f ms)\n", size, b->rate, b->ch, b->bits,
+                size / bl * 1000.0 / b->rate);
+    } }
+    else if (off == b->next_off) {
+        double lead = ((double)b->written - b->played) * 1000.0 / (double)(b->freq ? b->freq : (uint32_t)b->rate);
+        if (lead < lead_min) lead_min = lead;
+        double ahead = (double)((off + bytes + size - b->last_play) % size / bl) * 1000.0 / b->rate;
+        if (ahead > ahead_max) ahead_max = ahead;
+        lead_sum += lead; lead_n++;
+        b->written += bytes / bl;
+        b->next_off = (off + bytes) % size;
+    } else if (bytes != size) x86_log("[audio] buffer %p: Lock at %u, expected %u\n", (void *)b, off, b->next_off);
+    uint64_t stale = b->stale;
+    int pm = pull_max, pn = pull_n;
+    pthread_mutex_unlock(&mix_mu);
+    uint64_t now = host_ticks_ns();
+    if (!t0) t0 = now;
+    if (b->streamed && now - t0 >= 1000000000ull) {
+        x86_log("[audio] stream lead min %.1f mean %.1f ms (%d locks, end of lock up to %.1f ms past the play cursor), "
+                "stale %llu frames (+%llu), pulls %d max %d\n",
+                lead_min, lead_n ? lead_sum / lead_n : 0.0, lead_n, ahead_max, (unsigned long long)stale,
+                (unsigned long long)(stale - stale0), pn, pm);
+        t0 = now; lead_min = 1e9; lead_sum = 0; ahead_max = 0; lead_n = 0; stale0 = stale;
+        pthread_mutex_lock(&mix_mu); pull_max = 0; pull_n = 0; pthread_mutex_unlock(&mix_mu);
+    }
+}
+
 static void b_Lock(X86 *c) {
     Buf *b = B(c);
     uint32_t off = ARG(1), bytes = ARG(2), pp1 = ARG(3), pb1 = ARG(4), pp2 = ARG(5), pb2 = ARG(6), flags = ARG(7);
@@ -241,6 +303,7 @@ static void b_Lock(X86 *c) {
     else if (flags & DSBLOCK_FROMWRITECURSOR) { uint32_t p, w; cursors(b, &p, &w); off = w; }
     if (off >= size || bytes > size) { RET(c, 8, DSERR_INVALIDPARAM); return; }
     uint32_t l1 = size - off < bytes ? size - off : bytes, l2 = bytes - l1;
+    if (audio_log > 0) stream_account(b, off, bytes);
     if (pp1) wr32(pp1, b->d->addr + off);
     if (pb1) wr32(pb1, l1);
     if (pp2) wr32(pp2, l2 ? b->d->addr : 0);

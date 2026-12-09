@@ -13,7 +13,7 @@ MoltenVK, SDL3). The player supplies their own disc image or installed folder; t
 | nfs2 | Need for Speed II SE | fine |
 | nfs3 | Need for Speed III Hot Pursuit | fine |
 | nfs4 | Need for Speed: High Stakes | fine |
-| nfs5 | Need for Speed Porsche Unleashed | playable; picture and sound stutter |
+| nfs5 | Need for Speed Porsche Unleashed | playable; race motion not fully even (steps not shown) |
 
 60 and 120 fps are experimental in every game; Original is the tested mode. App names end in " (PC)".
 

@@ -1052,12 +1052,42 @@ namespace
             glide_gpu_readback_done();
         }
         vkResetDescriptorPool(D.dev, g_frame_pool, 0);
+        static unsigned g_refreshes;              // NFSPC_STEP_ADDR log: host refreshes in the same 2 s
+        g_refreshes++;
         GFrame *f = glide_gpu_take();
         bool fresh = false;
         if (f) {
             if (cmd && Draw(cmd, f)) {
                 fresh = true;
                 host_count_frame();
+                if (f->probe_ns)
+                    fprintf(stderr, "[probe] the answering picture drawn for the screen %.1f ms after the key\n",
+                            (host_ticks_ns() - f->probe_ns) / 1e6);
+            }
+            f->probe_ns = 0;
+            if (f->step && fresh) {   // NFSPC_STEP_ADDR: how evenly new game steps reach the screen, every 2 s
+                static uint32_t last_step; static uint64_t last_t, since; static unsigned n, gaps40, skipped, pics;
+                static double sum, mx, sum2;
+                const uint64_t now = host_ticks_ns();
+                pics++;
+                if (f->step != last_step) {
+                    if (last_t && f->step > last_step && f->step - last_step < 64) {
+                        const double d = (now - last_t) / 1e6;
+                        n++; sum += d; sum2 += d * d; mx = std::max(mx, d);
+                        if (d > 40) gaps40++;
+                        skipped += f->step - last_step - 1;
+                    }
+                    last_step = f->step; last_t = now;
+                }
+                if (!since) since = now;
+                if (now - since >= 2000000000ull && n) {
+                    const double mean = sum / n;
+                    fprintf(stderr, "[steps] %u new steps on screen in %.1f s (%u pictures drawn): every %.1f ms "
+                            "(sd %.1f, longest %.1f), %u gaps over 40 ms, %u steps never shown, %u refreshes\n", n,
+                            (now - since) / 1e9, pics, mean, std::sqrt(std::max(0.0, sum2 / n - mean * mean)), mx, gaps40, skipped, g_refreshes);
+                    g_refreshes = 0;
+                    since = now; n = gaps40 = skipped = pics = 0; sum = sum2 = mx = 0;
+                }
             }
             const bool rb_waiting = g_rb_dst != nullptr;
             const bool rb = f->readback != nullptr;

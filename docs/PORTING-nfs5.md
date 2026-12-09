@@ -181,6 +181,85 @@ Found on the way, not fixed: in a copy of the owner's installed folder, "create 
 trying to create that player"; with that folder's `SaveData` (its own players OGD and XXDefXX) taken away it works. The
 copy's players can be continued. Cause not found; not related to the CD's data.
 
+## 8. Owner's play-test: race start, sound, input, smoothness (2026-12-09)
+
+Report: from the owner's install (3.5 folder plus the disc image for movies and music) a race could not be started, the
+sound had an echo and pieces repeating in a loop, input answered late, and the picture was not smooth with a high fps
+counter. Checked in a throwaway HOME with a copy of the owner's saves; dev DMG, M1 Pro, 120 Hz screen.
+
+### Race start: crash at 1600 x 1200
+
+- Cause: the owner's player had Screen Size 1600 x 1200. The Glide layer's LFB buffer was a fixed 2048 bytes x 1024
+  rows (2 MB); at 1600 x 1200 a row is 3200 bytes and there are 1200 rows. `grLfbUnlock` read past the buffer when
+  the race's loading screen was written through the LFB: EXC_BAD_ACCESS, the app quit as the race began.
+- Fix (`runtime/glide/glide.c`): the buffer is sized for the mode (stride 2048 bytes up to 1024 pixels wide, else
+  4096; at least 1024 rows) and grown when the game opens a larger mode. Sizes up to 1024 wide keep the old layout.
+- Evidence: with the owner's saves the race starts and drives at 1600 x 1200, windowed and headless (race shots); at
+  640 x 480 it is unchanged. At 1600 x 1200 the HUD and loading screen are drawn at native pixels (the game's look).
+
+### Sound: echo and repeating pieces
+
+- How the game plays sound: its own mixer thread (0x58f880) streams into one looping DirectSound buffer (51200 bytes,
+  32 kHz stereo 16-bit, 400 ms), woken by one-shot `timeSetEvent` (6-9 ms) and events. Each wake it writes 1280-byte
+  blocks up to about 20 ms past the write cursor.
+- Cause: the port mixed in the audio device's period, 1024 frames (23 ms) at a time, with the write cursor 10 ms ahead
+  of the play cursor. One pull could take the play position past what the game had written: the last lap of the ring
+  (400 ms old) was played again. Measured with `NFSPC_AUDIO_LOG=1` (how far the game's writes reach past the play
+  cursor, and stale frames played): before, the lead fell to about 6 ms with 23 ms pulls, and runs played 536 to 2153 stale
+  frames in menus and races.
+- Fix: the host asks SDL for 256-frame periods (5.8 ms; `runtime/host/host.cpp`), and the DirectSound write cursor is
+  one device period plus 15 ms ahead of the play cursor (`runtime/win32/dsound.c`), so the game writes far enough
+  ahead for any period the device gives.
+- After: device 256 frames, about 173 callbacks a second, longest gap 10.7 ms; in races the lead stays 16-28 ms and no
+  stale frame is played (also with the owner's 1600 x 1200 player). Left: a few stale frames at loading moments, where
+  the game's own sound thread stops for 40-60 ms (start-up, menu loads, race load).
+
+### Input latency
+
+- Measured with `NFSPC_LATENCY_PROBE=627f3c` (the camera mode word, 0x627e80 + 0xbc) and the C key in a race: the time
+  from the key to the first picture the game draws with the new camera, and to that picture reaching the screen.
+- Main (0.1.1 plus the probes) and the fixed build, 2 windowed runs each, 7 presses a run (the first press of a run,
+  during the race start, left out): the game's answer 24.4 ms on average (12.6-39.7) before, 27.0 ms (8.5-41.2)
+  after; handed to the screen 29.7 ms (15.0-41.9) before, 32.5 ms (9.8-49.1) after, plus up to one refresh. The same
+  within the spread: the port adds no long delay. The likely cause of the reported delay is the sound: with the echo,
+  part of what was heard was the 400 ms old lap of the ring (not proven).
+- The 3 s with no picture after "continue" at the start is the game's CPU benchmark (0x5560b0 counts `idiv` loops over
+  5 timer intervals); the original game does the same. Menu taps of 4 ms register.
+
+### Smoothness
+
+- The race steps (D_STEP 0x606ac4) change about 64 times a second, not 32 as section 5 said (`NFSPC_STEP_ADDR`).
+- `NFSPC_STEP_ADDR=606ac4` logs which steps reach the screen: about 61 of 64 steps a second are shown, 16-17 ms apart
+  on average (sd 6-7 ms), 3-11 steps every 2 s never shown, and a gap over 40 ms (40-53 ms) a few times a minute. The
+  game draws about 100 pictures a second (several per step), the host shows about 77 fresh ones on a 120 Hz screen.
+  The Glide layer waits about 1 ms per 2 s in `grBufferSwap` and `grLfbLock` (`NFSPC_GLIDE_STATS`).
+- Main and the fixed build, same runs: 59.5 and 60.2 steps a second on screen, 4.8 and 4.0 never shown, sd 7.1 and
+  6.8 ms: unchanged by the fixes.
+- Not fixed: the beat between the game's 64 steps, its ~100 pictures and the 120 Hz screen gives uneven step spacing.
+  A change of the guest lock's poll clock was tried and gave no measurable gain (reverted).
+
+### Other games (runtime check, 2026-12-09)
+
+- nfs1-nfs4 installed from the dev DMG (nfs4 from the Modern Patch folder plus its disc image), 70 s headless and
+  30 s windowed each, menus: 256-frame device, about 173 callbacks a second, longest gap 10.8-12.5 ms. NFS II SE, III
+  and High Stakes stream through EACSND (one 163840-byte buffer, 22 kHz, 1.86 s) and write about 375 ms ahead of the
+  play cursor: 0 stale frames; the write-cursor change does not touch them. NFS SE plays through `waveOut`. The LFB
+  change keeps the old layout up to 1024 pixels wide; High Stakes runs its races at 640 x 480. Races of nfs1-nfs4
+  were not driven in this check.
+- High Stakes does not have Porsche Unleashed's problem: its stream is written far ahead.
+- Headless runs at 1600 x 1200 (CPU raster, a test path) still play stale sound: the slow raster starves the game's
+  sound thread.
+
+### Clean install (2026-12-09)
+
+- Dev DMG (`dmg_no_game_code` PASS), throwaway HOME, the owner's sources (3.5 folder plus the disc image): installed in
+  48 s; with a copy of the owner's saves the race starts at 1600 x 1200, headless (shot) and windowed.
+
+### Car simulation
+
+- Main and the fixed build, 2 headless runs each with the section 4 test aids: all four give
+  `[sim] tick 1664 (step 833): hash 8bb23b16 of the cars`.
+
 ## Not verified / open
 
 - Saving: profiles are written (log "Saving for TEST"); loading them back in a new start is not tested.
@@ -189,3 +268,7 @@ copy's players can be continued. Cause not found; not related to the CD's data.
   clicked; the flow behind them was run with `NFSPC_IMPORT_CD`.
 - Creating a player in a copy of the owner's installed folder fails (section 7).
 - The front end runs unthrottled headless (about 250 pictures a second).
+- Race motion (section 8): a few steps a second are never shown; the beat between the game's steps, its pictures and
+  the screen's refresh is not fixed.
+- Section 5's step length (32 a second, 31 ms) predates the 64 a second measured in section 8; the 60/120 modes were
+  not re-checked against it.
