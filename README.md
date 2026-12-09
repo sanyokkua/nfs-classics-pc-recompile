@@ -200,6 +200,10 @@ To remove a game, delete its app from Applications and its folder.
 - **Porsche Unleashed:** performance problems. Picture and sound stutter, and the race is not smooth even when the fps
   counter shows a high number. The game's own "create player" fails in a copy of an installed game folder that already
   holds players.
+- **NFS III in 16:9 and 16:10:** the in-car cockpit is stretched to the screen's width (1.2x at 16:10, 1.33x at 16:9);
+  the top panels, mirror and standings stay in the 4:3 middle, and the start-light bar under the mirror sits a little to
+  the left of it. Track shapes changing a short way ahead (pop-in) come from the game's View Distance at Far: Options >
+  Graphics > Advanced > View Distance Full keeps full detail.
 - **Windowed pacing at 60 and 120 fps** (measured 2026-12-09 on an M1 Pro, 120 Hz screen, other work running on the Mac):
   the picture follows the game's clock, not the screen's refresh, so some pictures made are never shown. NFS III at 120
   makes about 120 a second and shows 82; at 60 it shows 58.5. NFS II SE at 120 shows 85 to 88. High Stakes "60" shows 75

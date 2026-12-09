@@ -12,6 +12,14 @@ changed. Installed an earlier version? Say so: "open the new installer and choos
   4:3 looks as before.
 - NFS SE, Race resolution 2x to 4x (every aspect): buildings and other scenery at the right of the picture no longer
   vanish too early. Installed 0.1.0? Open the new installer and choose Rebuild; your saves and settings stay.
+- **NFS III, 16:9 and 16:10:** the map's route is drawn inside the map again (it sat to the left of the map box), the
+  in-car dashboard reaches both edges of the screen (the road showed at its right end, with a thin vertical line), and
+  the tachometer and speedometer needles are on their dials again (they were missing or drawn below the steering wheel).
+  The cockpit is stretched to the screen's width; the top panels, mirror and standings stay in the 4:3 middle as before.
+- **NFS III, far scenery changing shape (pop-in):** not a port bug. It is the game's View Distance (Options > Graphics >
+  Advanced): at Far, the CD's choice for a fast PC, the track ahead switches to less detailed shapes from 110 units
+  away. Pick Full to keep full detail up to the drawing distance (the Modern Patch's default). Not made the default:
+  its cost could not be measured cleanly yet.
 
 ## 0.1.0 — 2026-12-09
 
