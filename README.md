@@ -191,8 +191,9 @@ To remove a game, delete its app from Applications and its folder.
 
 - **60 and 120 fps are experimental** in every game: pacing can be uneven and pictures can be dropped. Use Original for
   the tested experience.
-- **NFS SE:** it hung once in a play-test (cause not found yet). The steering wheel is drawn wrong in some cars (probably
-  the Lamborghini Diablo and the Dodge Viper; the others are fine). The intro (about 80 s in a window) cannot be skipped:
+- **NFS SE:** it hung once in a play-test (cause not found yet). After a camera switch (4x 16:10, desert track) orange
+  streaks showed over the sky for about half a second in a play-test; not reproduced yet. In the cockpit at 16:9 and
+  16:10 the strip right of the map is the dash's edge stretched (streaky). The intro (about 80 s in a window) cannot be skipped:
   Escape, Space and Return do nothing and the port has no skip-intro setting. 60 and 120 are 66.7 and 133.3 pictures a
   second by design; at 120 the FPS counter shows 133 while about 95 are shown. At Original it shows 34 a second with a
   few hitches over 50 ms (14 to 19 in 15 s). With Race drawing set to CPU, 3x and 4x drop frames (measured 2026-12-07).

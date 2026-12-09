@@ -9,7 +9,7 @@ MoltenVK, SDL3). The player supplies their own disc image or installed folder; t
 
 | id | Game | Status |
 |---|---|---|
-| nfs1 | The Need for Speed SE | playable; hung once in a play-test (cause not found); steering wheel wrong in some cars (Diablo, Viper?) |
+| nfs1 | The Need for Speed SE | playable; hung once in a play-test (cause not found); streaks after a camera switch once (not reproduced) |
 | nfs2 | Need for Speed II SE | fine |
 | nfs3 | Need for Speed III Hot Pursuit | fine |
 | nfs4 | Need for Speed: High Stakes | fine |

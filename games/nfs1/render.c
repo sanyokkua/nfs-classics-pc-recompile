@@ -274,6 +274,26 @@ void f_0043b298(X86 *c) {
     wr32(sky + 0x20, n);
 }
 
+/* 0x44a450(eax = 4 screen points, x at +0, +8, +0x10, +0x18): a scenery quad (billboard, building, tree) is drawn only
+ * when every corner's x lies in -0x800..0x800, pixels of the 640-wide picture: 2048 px left of its left edge, 1408 right
+ * of its right edge. In the big picture the same fixed limits cut objects whose far corner is off-screen while they are
+ * still in view, on the right only (x counts from the left edge): at 2x a corner past 1x x 1024, at 4x past 512, so
+ * near roadside objects vanished early on the right. Here the margins are those of the 1x picture, on both sides of
+ * the big one. */
+void orig_f_0044a450(X86 *c);
+void f_0044a450(X86 *c) {
+    if (!drawing_big) { orig_f_0044a450(c); return; }
+    int32_t lo = -0x800 * k, hi = (0x800 + w1 - 640) * k;
+    uint32_t p = c->r[EAX];
+    int in = 1;
+    for (uint32_t i = 0; i < 4; i++) {
+        int32_t x = (int32_t)rd32(p + 8 * i);
+        if (x < lo || x > hi) in = 0;
+    }
+    c->r[EAX] = (uint32_t)in;
+    c->r[ESP] += 4;                               /* the return address, as its ret pops it */
+}
+
 /* 0x459064(eax = x, edx = y of the tip, ebx = car, ecx = distance): the arrow over an opponent, a triangle of fixed
  * pixel size (9 x 8 at most) drawn with the world. In the big picture it would shrink by k: it is drawn after the
  * sample-down instead, at 1x on the 1x picture, so it keeps its size and look. */
@@ -422,25 +442,48 @@ void f_0044cc74(X86 *c) {
  *  - chase and bumper view: the rev counter (x < 170, rows >= 284) to the left edge, the map (x >= 512, rows >= 300) to
  *    the right; where they were, the race picture shows. The band below the 3D area goes on with its own texture.
  *  - cockpit: the interior (pillars, roof, dash) is 2D art 640 wide; below the bar the outer COCKPIT_EDGE columns of each
- *    side are stretched to the screen's edge, the middle (wheel, gauges, mirror) keeps its shape. In the map's rows the
- *    map and the dash right of x 512 go to the right edge unstretched, and only the plain dash between the wheel and the
- *    map (DASH_X0-511) stretches over the gap: the wheel's rim reaches x 489 at most (measured over both locks, every
- *    wheel picture), so it keeps its shape.
+ *    side are stretched to the screen's edge, the middle (wheel, gauges, mirror) keeps its shape. In the map's rows
+ *    everything left of the map's right side (x COCKPIT_MAP_X1) stays in place, the map too, and only the dash right of
+ *    it stretches to the edge: some wheels reach into the map (the Diablo's rim to x 520, the Viper's to x 510, both
+ *    under the translucent map), so no column left of the map may move.
  *    Where a stretched column shows the 3D (a window), the 3D is shown at its own place (Hor+). */
 enum { BAR_ROWS = 32, BAR_L = 254, BAR_R = 404, BAR_FILL = 403, TACH_X1 = 170, TACH_Y0 = 284, MAP_X0 = 512, MAP_Y0 = 300,
-       BAND_TILE = 256, DASH_X0 = 492 };
+       BAND_TILE = 256, COCKPIT_MAP_X1 = 634 };
 static int stretch_column(int u, int u0, int u1, int h0, int h1) { return h0 + (u - u0) * (h1 - h0) / (u1 - u0); }
+/* the start lights (before the start, in place of the HUD bar): 5 boxes LIGHT_W wide, LIGHT_GAP apart, from x 0 to 639,
+ * each with a LIGHT_RIM wide rim. In the wide picture they are 5 equal boxes over the whole width: the rims keep their
+ * shape, the inside is stretched, the gaps stay LIGHT_GAP wide. */
+enum { LIGHT_W = 120, LIGHT_GAP = 10, LIGHT_RIM = 6, LIGHT_ROW0 = 1, LIGHT_ROW1 = 28 };
+static int frame_lights;
+static int lights_shown(const uint8_t *px, int pitch) {
+    for (int v = LIGHT_ROW0; v <= LIGHT_ROW1; v++) {
+        const uint8_t *r = px + v * pitch;
+        uint8_t rim = r[0], gap = r[LIGHT_W + LIGHT_GAP / 2];
+        if (rim == gap) return 0;
+        for (int i = 0; i < 5; i++) {
+            int x = i * (LIGHT_W + LIGHT_GAP);
+            if (r[x] != rim || r[x + LIGHT_W - 1] != rim) return 0;
+            if (i < 4 && (r[x + LIGHT_W] != gap || r[x + LIGHT_W + LIGHT_GAP - 1] != gap)) return 0;
+        }
+    }
+    return 1;
+}
+static int lights_column(int u) {
+    int step = LIGHT_W + LIGHT_GAP, i = u * 5 / (frame_w1 + LIGHT_GAP);
+    int s = i * (frame_w1 + LIGHT_GAP) / 5, w = (i + 1) * (frame_w1 + LIGHT_GAP) / 5 - LIGHT_GAP - s, o = u - s, x = i * step;
+    if (o >= w) return x + LIGHT_W + (o - w);                      /* the gap */
+    if (o < LIGHT_RIM) return x + o;
+    if (o >= w - LIGHT_RIM) return x + LIGHT_W - (w - o);
+    return stretch_column(o, LIGHT_RIM, w - LIGHT_RIM, x + LIGHT_RIM, x + LIGHT_W - LIGHT_RIM);
+}
 static int hud_column(int u, int v) {
     int ox = frame_ox1, e = COCKPIT_EDGE, right = u - 2 * ox, h = u - ox;
     if (frame_w1 == 640) return u;
+    if (v < BAR_ROWS && frame_lights) return lights_column(u);
     if (v < BAR_ROWS) return u < BAR_L ? u : right >= BAR_R ? right : h >= BAR_L && h < BAR_R ? h : BAR_FILL;
     if (frame_cockpit) {
         if (u < ox + e) return stretch_column(u, 0, ox + e, 0, e);
-        if (v >= MAP_Y0) {
-            if (right >= MAP_X0) return right;
-            if (h >= DASH_X0) return stretch_column(u, ox + DASH_X0, 2 * ox + MAP_X0, DASH_X0, MAP_X0);
-            return h;
-        }
+        if (v >= MAP_Y0) return h < COCKPIT_MAP_X1 ? h : stretch_column(u, ox + COCKPIT_MAP_X1, 2 * ox + 640, COCKPIT_MAP_X1, 640);
         if (u >= ox + 640 - e) return stretch_column(u, ox + 640 - e, 2 * ox + 640, 640 - e, 640);
         return h;
     }
@@ -574,6 +617,7 @@ static int compose(const uint8_t *px, int pitch, const uint32_t pal[256]) {
         }
     }
     compose_cpu_shot = NULL;
+    frame_lights = frame_w1 != 640 && lights_shown(px, pitch);
     RowsFrame *f = frame_gpu ? nfs1_gpu_pending() : NULL;
     if (f) {
         ComposeJob job = { px, pitch, pal };

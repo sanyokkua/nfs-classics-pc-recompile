@@ -348,6 +348,40 @@ stretch over the gap; the wheel keeps its shape. Evidence: shots at 1x and 2x, 1
 and full right lock (steps 215, 300, 430), before and after: the rim is round after. 4:3: the dash rows of the same
 shots are identical before and after (124 pixels of the map's moving opponent dot differ at one step).
 
+### Play-test 2026-12-09: lights, wheel, right-side scenery, camera-switch streaks (fix/nfs1-widescreen)
+
+- **Start lights at 16:9 and 16:10.** The lights replace the HUD bar before the start: 5 boxes 120 wide, 10 apart,
+  x 0-639, rows 1-28, a 6-column rim. The bar's widescreen layout (times left, lap right, column 403 in the gaps) cut
+  them into 6 uneven boxes. Fix (`render.c`, `lights_shown`, `lights_column`): when the 1x picture shows the lights
+  (rim and gap columns of all 5 boxes in all 28 rows; never true for the bar, checked at steps 110 and 200), the bar
+  rows show 5 equal boxes over the whole width, rims unstretched, insides stretched, 10-wide gaps. Evidence: steps 110,
+  1x 16:9 and 16:10, Diablo and others: 5 equal boxes; before 6.
+- **Cockpit wheel.** The fix of 2026-12-09 measured one car: the rim reaches x 489. The Diablo's reaches x 520 and the
+  Viper's x 510, under the translucent map (x 518-633, rows 304-445), so moving the map to the right edge with a
+  stretched dash band (492-511) tore those wheels. Fix (`hud_column`): in the map's rows every column left of x 634 stays
+  in place (wheel and map too); only columns 634-639 stretch to the right edge, as the outer 48 columns already do in
+  the rows above. Evidence: all 8 cars, cockpit, step 300, 1x 16:9 and 16:10: the wheel is round in every car. Cost: the
+  map no longer sits at the right edge in the cockpit, and the stretched strip right of it shows horizontal streaks of
+  the dash (like the pillars at the left edge).
+- **Scenery at the right vanished early at 2x-4x.** 0x44a450 drops a scenery quad when any corner's screen x lies
+  outside -0x800..0x800 (1x units: x counts from the left edge, so the right margin is 0x800-640). In the big picture
+  the x are k times larger, so at 4x anything past 1x x 512 was dropped. Fix (`f_0044a450`, in `hooks.txt`): while the
+  big picture is drawn the same test with the 1x margins on both sides: -0x800*k .. (0x800+w1-640)*k. Evidence: 4x 16:9,
+  Rusty Springs, RX-7, chase, steps 345-440: the buildings right of the arch are drawn after, missing before. Also at
+  4x 4:3 (not a same-frame pair: input landed on other steps). At 1x 4:3 the limits are the game's own.
+- **Streaks after a camera switch (not reproduced).** The owner's recording (4x 16:10 GPU, desert track, RX-7, cockpit
+  to bumper at timer 5.0) shows orange streak bands over the sky and the mesa too low for about 20 frames (timer
+  5.5-6.1), then clean. Scripted switches (C at steps 340-375, cockpit, bumper, chase) on the CPU path (4x 16:9) and the
+  GPU path (4x 16:10, `NFSPC_ROWS_CHECK=2`, GPU vs CPU 0 px) showed no streaks in any picture. Open.
+
+Simulation: `NFSPC_FPS60_SIMLOG=1`, RX-7 on Rusty Springs driven by the pad (RT, RB shifts), 4x 16:9: the player's
+car hash is identical before and after at all 19 checkpoints (steps 100-1900), and in a second run after.
+
+Test notes: headless runs are scripted on wall-clock times; with a load average near 60 (other builds) the menus
+went astray (wrong race, wrong car). Two runs of one binary differ already without input: the opponent's car hash and
+the 2x 4:3 picture at the same step (about 1,700 px). The 4:3 picture before/after differs by the same amount, so it
+proves nothing either way; at 4:3 `hud_column` returns the column unchanged and the lights test is off.
+
 ### Sky strip at the left edge in widescreen (feat/nfs1-ws-b)
 
 Cause: the sky (0x43b298) is a ring of 16 panels (22.5 degrees each; the points stored twice, 32 entries) drawn as
