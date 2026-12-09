@@ -906,12 +906,23 @@ F(grDrawPoint) {
     RET(c, 1, 0);
 }
 
-/* ---- the linear frame buffer. A write lock hands the game a 16-bit buffer (stride 2048 bytes, as on a Voodoo)
- * filled with the frame drawn so far at game size; at unlock the pixels the game changed become an LFB operation. */
-#define LFB_STRIDE 2048
-static uint32_t lfb_buf;                /* guest buffer */
+/* ---- the linear frame buffer. A write lock hands the game a 16-bit buffer filled with the frame drawn so far at game
+ * size; at unlock the pixels the game changed become an LFB operation. The stride is 2048 bytes as on a Voodoo 2 (up
+ * to 1024 pixels wide); wider modes (Porsche Unleashed offers 1280 x 1024 and 1600 x 1200) get 4096, and the buffer
+ * has the mode's rows: a fixed 2048 x 1024 buffer was overrun at 1600 x 1200 (a crash at the race start). The game
+ * reads the stride from GrLfbInfo_t. */
+static uint32_t lfb_buf, lfb_stride, lfb_rows;  /* guest buffer */
 static uint16_t *lfb_before;
 static int lfb_locked_write, lfb_fmt;
+
+static uint32_t glide_lfb_stride(int w) { return w * 2 <= 2048 ? 2048u : 4096u; }
+static void lfb_fit(void) {
+    uint32_t stride = glide_lfb_stride(game_w), rows = game_h > 1024 ? (uint32_t)game_h : 1024u;
+    if (lfb_buf && stride == lfb_stride && rows <= lfb_rows) return;
+    if (lfb_buf) x86_free(lfb_buf);
+    lfb_buf = x86_alloc(stride * rows, 4096);
+    lfb_stride = stride; lfb_rows = rows;
+}
 
 static uint16_t to565(uint32_t c) { return (uint16_t)(((c & 255) >> 3) << 11 | ((c >> 8 & 255) >> 2) << 5 | (c >> 16 & 255) >> 3); }
 
@@ -963,17 +974,17 @@ static void add_lfb(int x, int y, int w, int h, uint32_t *px) {
 /* GrLfbInfo_t: size, lfbPtr, strideInBytes, writeMode, origin */
 F(grLfbLock) {
     uint32_t type = ARG(0) & 1, info = ARG(5);
-    if (!lfb_buf) lfb_buf = x86_alloc(LFB_STRIDE * 1024, 4096);
-    read_back(lfb_buf, LFB_STRIDE, 0, 0, game_w, game_h);
+    lfb_fit();
+    read_back(lfb_buf, lfb_stride, 0, 0, game_w, game_h);
     if (type == 1) {
         free(lfb_before);
-        lfb_before = malloc((size_t)LFB_STRIDE * game_h);
-        memcpy(lfb_before, M + lfb_buf, (size_t)LFB_STRIDE * game_h);
+        lfb_before = malloc((size_t)lfb_stride * game_h);
+        memcpy(lfb_before, M + lfb_buf, (size_t)lfb_stride * game_h);
         lfb_locked_write = 1;
         lfb_fmt = ARG(2) == 0xff ? 0 : (int)ARG(2);
     }
     wr32(info + 4, lfb_buf);
-    wr32(info + 8, LFB_STRIDE);
+    wr32(info + 8, lfb_stride);
     wr32(info + 12, (uint32_t)lfb_fmt);
     wr32(info + 16, 0);
     if (gtrace) GTRACE("grLfbLock type %x buffer %u mode %x origin %u pipeline %u\n", ARG(0), ARG(1), ARG(2), ARG(3), ARG(4));
@@ -985,8 +996,8 @@ F(grLfbUnlock) {
         uint32_t *px = calloc((size_t)game_w * game_h, 4);
         int any = 0;
         for (int y = 0; y < game_h; y++) {
-            const uint16_t *now = (const uint16_t *)(M + lfb_buf + (uint32_t)y * LFB_STRIDE);
-            const uint16_t *was = (const uint16_t *)((const uint8_t *)lfb_before + (size_t)y * LFB_STRIDE);
+            const uint16_t *now = (const uint16_t *)(M + lfb_buf + (uint32_t)y * lfb_stride);
+            const uint16_t *was = (const uint16_t *)((const uint8_t *)lfb_before + (size_t)y * lfb_stride);
             for (int x = 0; x < game_w; x++)
                 if (now[x] != was[x]) {
                     int ok;
