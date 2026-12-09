@@ -41,5 +41,5 @@
     "apple-silicon",
     "metal"
   ],
-  "notes": "Windows build (NFS_WIN.EXE). Playable, but it hung once in a play-test (cause not found) and the steering wheel is drawn wrong in some cars. 60 and 120 fps are experimental; Original is the tested mode. Intro cannot be skipped."
+  "notes": "Windows build (NFS_WIN.EXE). Playable, but it hung once in a play-test (cause not found). 60 and 120 fps are experimental; Original is the tested mode. Intro cannot be skipped."
 }

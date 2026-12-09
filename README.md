@@ -33,12 +33,12 @@ The PlayStation versions of these games are in a separate project:
 
 ## Status
 
-**Version 0.1.0** (2026-12-09, the first public release; [Releases](https://github.com/sanyokkua/nfs-classics-pc-recompile/releases)).
+**Version 0.1.1** (2026-12-09, widescreen fixes for NFS SE and NFS III; 0.1.0 was the first public release; [Releases](https://github.com/sanyokkua/nfs-classics-pc-recompile/releases)).
 Tested on an M1 Pro with a controller and the keyboard. All five games are playable at the **Original** frame rate.
 
 | Game | Status |
 |---|---|
-| The Need for Speed SE | Playable. It hung once in a play-test (cause not found yet). The steering wheel is drawn wrong in some cars (probably the Lamborghini Diablo and the Dodge Viper; the others are fine) |
+| The Need for Speed SE | Playable. It hung once in a play-test (cause not found yet). In the cockpit at 16:9 and 16:10 the dash strip right of the map is stretched (streaky) |
 | Need for Speed II SE | Fine |
 | Need for Speed III Hot Pursuit | Fine |
 | Need for Speed: High Stakes | Fine |

@@ -5,7 +5,7 @@ x86 lifter turns the game's executable into C, a Win32 + 3Dfx Glide runtime repl
 MoltenVK, SDL3). The player supplies their own disc image or installed folder; the DMG holds no game code. Read
 [README.md](README.md) first, then the porting log of the game you touch (`docs/PORTING-nfsN.md`).
 
-## Games and status (0.1.0, 2026-12-09)
+## Games and status (0.1.1, 2026-12-09)
 
 | id | Game | Status |
 |---|---|---|
