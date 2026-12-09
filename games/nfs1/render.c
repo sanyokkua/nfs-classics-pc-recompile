@@ -442,13 +442,13 @@ void f_0044cc74(X86 *c) {
  *  - chase and bumper view: the rev counter (x < 170, rows >= 284) to the left edge, the map (x >= 512, rows >= 300) to
  *    the right; where they were, the race picture shows. The band below the 3D area goes on with its own texture.
  *  - cockpit: the interior (pillars, roof, dash) is 2D art 640 wide; below the bar the outer COCKPIT_EDGE columns of each
- *    side are stretched to the screen's edge, the middle (wheel, gauges, mirror) keeps its shape. In the map's rows the
- *    map and the dash right of x 512 go to the right edge unstretched, and only the plain dash between the wheel and the
- *    map (DASH_X0-511) stretches over the gap: the wheel's rim reaches x 489 at most (measured over both locks, every
- *    wheel picture), so it keeps its shape.
+ *    side are stretched to the screen's edge, the middle (wheel, gauges, mirror) keeps its shape. In the map's rows
+ *    everything left of the map's right side (x COCKPIT_MAP_X1) stays in place, the map too, and only the dash right of
+ *    it stretches to the edge: some wheels reach into the map (the Diablo's rim to x 520, the Viper's to x 510, both
+ *    under the translucent map), so no column left of the map may move.
  *    Where a stretched column shows the 3D (a window), the 3D is shown at its own place (Hor+). */
 enum { BAR_ROWS = 32, BAR_L = 254, BAR_R = 404, BAR_FILL = 403, TACH_X1 = 170, TACH_Y0 = 284, MAP_X0 = 512, MAP_Y0 = 300,
-       BAND_TILE = 256, DASH_X0 = 492 };
+       BAND_TILE = 256, COCKPIT_MAP_X1 = 634 };
 static int stretch_column(int u, int u0, int u1, int h0, int h1) { return h0 + (u - u0) * (h1 - h0) / (u1 - u0); }
 /* the start lights (before the start, in place of the HUD bar): 5 boxes LIGHT_W wide, LIGHT_GAP apart, from x 0 to 639,
  * each with a LIGHT_RIM wide rim. In the wide picture they are 5 equal boxes over the whole width: the rims keep their
@@ -483,11 +483,7 @@ static int hud_column(int u, int v) {
     if (v < BAR_ROWS) return u < BAR_L ? u : right >= BAR_R ? right : h >= BAR_L && h < BAR_R ? h : BAR_FILL;
     if (frame_cockpit) {
         if (u < ox + e) return stretch_column(u, 0, ox + e, 0, e);
-        if (v >= MAP_Y0) {
-            if (right >= MAP_X0) return right;
-            if (h >= DASH_X0) return stretch_column(u, ox + DASH_X0, 2 * ox + MAP_X0, DASH_X0, MAP_X0);
-            return h;
-        }
+        if (v >= MAP_Y0) return h < COCKPIT_MAP_X1 ? h : stretch_column(u, ox + COCKPIT_MAP_X1, 2 * ox + 640, COCKPIT_MAP_X1, 640);
         if (u >= ox + 640 - e) return stretch_column(u, ox + 640 - e, 2 * ox + 640, 640 - e, 640);
         return h;
     }
