@@ -135,10 +135,14 @@ void f_004bc160(X86 *c) {
 
 /* 2D drawing inside the view's 3D part, with perspective vertices: never shifted. 0x4c1e20 draws shapes (the HUD,
  * the mirror frame), 0x49bf60 the map's route */
+static int unshifted_depth;         /* these calls nest (0x49bf60 and 0x4c1e20 call 0x431900) */
 static void unshifted(X86 *c, void (*f)(X86 *)) {
+    unshifted_depth++;
     glide_set_x_bias(0);
     f(c);
-    glide_set_x_bias(bias);
+    /* only the outermost call puts the shift back: an inner one restoring it left the rest of the outer call shifted
+     * (the map's route and the in-car dashboard sat EXT left of the 4:3 middle, play-test 2026-12-09) */
+    if (--unshifted_depth == 0) glide_set_x_bias(bias);
 }
 extern void orig_f_004c1e20(X86 *c);
 void f_004c1e20(X86 *c) { unshifted(c, orig_f_004c1e20); }
