@@ -507,6 +507,58 @@ is no reference).
   1.87 (Modern Patch, 120) pictures a step. In races without a pause the rule never fired; car log Original = 60 = 120
   again (CD 29/29, Modern Patch 28/28), 0.94 / 1.87 pictures a step (CD), 0.94 / 1.88 (Modern Patch).
 
+## 16. Play-test 2026-12-09: in-car view, map, View Distance (2026-12-09)
+
+**The map's route beside the map, the dashboard not filling the width, a thin line at its right edge (16:9 and
+16:10, chase and in-car).** One cause: the 2D wrappers of section 4 (`unshifted()` in render.c: the shift off for the
+call, then put back) nest. The map route (0x49bf60), the 2D shapes (0x4c1e20) and the in-car picture (0x489240) call
+the 2D layer 0x431900, which is wrapped too; the inner wrapper put the shift (-EXT) back when it returned, so the rest
+of the outer call drew EXT to the left: the route left of its box (the box itself is drawn before), the dashboard tiles
+from -2 EXT to 640 (the right EXT columns showed the road), and the dashboard's last column made the vertical line at
+x 640 + EXT. Fix: a depth count; only the outermost call puts the shift back. At 4:3 the shift is 0 and nothing changes.
+
+**The in-car view in 16:9/16:10.** The dashboard (0x489240) tiles its picture over the widened view rectangle (section
+4), so the whole cockpit (dashboard, wheel, gauges) is stretched across the width: 1.2x at 16:10, 1.33x at 16:9,
+filtered as any texture, with no repeated or smeared edge columns. The top HUD panels, the mirror and the standings
+stay 4:3 in the middle, as before. Not done: an unstretched cockpit (it would have to be cut at the top and bottom).
+
+**Tachometer and speedometer needles.** 0x4880b0 (called by 0x489240) places and sizes the two big needles with one
+scale, the rectangle's width / 640 (0x53b69c = 1/640), for x and y; over the widened rectangle they were 1.2x/1.33x too
+long and too low (before this change they showed below the steering wheel, after the nesting fix not at all). The
+small gauges' needles (0x488470) scale x by width / 640 and y by height / 480 and were right. Fix (render.c,
+`f_004880b0`, both builds; the Modern Patch reads its rectangle copy at 0x7a2750): the call gets the 4:3 width and the
+two dials' x (0x792040, 0x792068) stretched as the dashboard is, so the needles turn about the stretched dials' centres
+at their 4:3 size.
+
+**Evidence** (scripted Hot Pursuit race, Corvette, Hometown, in-car, frozen at step 1000, 2x; CD `NFS3.EXE` and the
+Modern Patch `nfs3.exe`; before = 0.1.0, after = this branch): at 16:9 and 16:10, before: route left of the map box,
+dashboard ending EXT short of the right edge with the road showing, vertical line at x 640 + EXT, big needles missing
+or below the wheel; after: route inside the box, dashboard to both edges, no line, needles on the dials. 4:3: the
+same picture apart from the race's own variation (opponent, camera shake). Car log, before against after: CD the same
+at every 100th step (10 of 10, every aspect); Modern Patch the same positions (10 of 10), its car hash differs between
+any two runs, also two runs of 0.1.0. Window shots (GPU, CD, frozen at step 1000; 16:9 in a 16:10 window and 16:10 in a 16:9 window): Keep Shape shows the
+wide picture with black bars only, Stretch fills the window; in all four the route is in its box, the dashboard reaches
+both edges with no line, the needles are on their dials; 4:3 Keep Shape unchanged.
+
+**View Distance (the LOD wish).** The game's Advanced Graphics row View Distance (0x6fbc28, config "viewlevel": 0
+Full, 1 Far, 2 Medium, 3 Close; text ids 184..181) sets each view's distances (0x41d620): the far distance (500; blocks
+beyond are not drawn) and two LOD distances, 110 and 150 at Far (day; night and split screen smaller). 0x41aa60 picks
+each track block's polygon set by its distance: high within 110, medium to 150, low beyond, so at Far the road and
+scenery change shape about 110 ahead: the pop-in. Full puts both LOD distances at 500: every drawn block at high
+detail. The CD picks Far for its fastest machine class (0x472d10, table index 4); the Modern Patch's top class picks
+Full. Safe: the distances are only read by the drawing code (the block loop at 0x41ce00 and 0x41aa60); car log Far
+against Full (test switch `NFSPC_TEST_VIEWLEVEL`, removed again) the same at steps 1000 and 1500 frozen (CD 10 of 10
+and 15 of 15, Modern Patch positions 10 of 10); in a 45 s race the two differ no more than two Far runs do (the car
+stuck at a fence, opponents vary). Triangles in a race picture at about the same moment: 2910 at Far, 4334 at Full (+49 %). Speed, window, GPU,
+4x 16:9, M1 Pro with other work running (load 11-17), median shown fps of the last 25 s, runs interleaved: Far 63.9 and
+63.0, Full 57.1 and 63.8. Not proven "not slower", so the default stays the game's (Far on the CD, Full on the Modern
+Patch) and the README points to Full. To do: measure on a quiet Mac; if Full holds 64, make it the CD's default in
+`f_00472d10` (a saved `config.dat` keeps the player's choice). Not raised beyond Full: the far distance (500) also ends
+the blocks drawn and the fog; changing it is outside the game's own choices and was not tried.
+
+**Seen, not changed:** in 16:9/16:10 the start-light bar under the mirror sits EXT left of the mirror (already so in
+0.1.0; kept as the play-test asked).
+
 ## Environment variables (tests)
 
 `NFSPC_SCALE=1..4`, `NFSPC_WIDE=0|1|2` (forces the game's Wide Screen flag; 2: on at 16:10), `NFSPC_RENDER_TRACE=1` (each projection and clip rectangle),
@@ -524,5 +576,7 @@ is no reference).
 - The owner's Ticketed dip not reproduced; rain/weather not compared GPU against CPU (section 14).
 - 3x and 4x draw far below 64 fps on the CPU rasterizer (section 8, headless runs); in a window the GPU path holds
   about 60 (section 10).
+- 16:9/16:10 in-car view: the cockpit is stretched, not redrawn at its own shape; the start-light bar sits EXT left of
+  the mirror; split screen's in-car views and other cars' dashboards were not checked (section 16).
 - Network play, force feedback, the software and Direct3D renderers (`SOFTTRIA.DLL`, `D3DA.DLL`), Hot Pursuit mode,
   split screen and other track/camera combinations beyond Hometown with the cockpit view were not each checked.

@@ -135,7 +135,7 @@ void f_004bc160(X86 *c) {
 
 /* 2D drawing inside the view's 3D part, with perspective vertices: never shifted. 0x4c1e20 draws shapes (the HUD,
  * the mirror frame), 0x49bf60 the map's route */
-static int unshifted_depth;         /* these calls nest (0x49bf60 and 0x4c1e20 call 0x431900) */
+static int unshifted_depth;         /* these calls nest (0x49bf60, 0x4c1e20 and 0x489240 call 0x431900) */
 static void unshifted(X86 *c, void (*f)(X86 *)) {
     unshifted_depth++;
     glide_set_x_bias(0);
