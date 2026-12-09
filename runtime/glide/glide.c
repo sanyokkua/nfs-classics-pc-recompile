@@ -433,12 +433,12 @@ static void hand_over_rb(uint32_t *readback) {
     s->w = tgt.w; s->h = tgt.h; s->sx = tgt.sx; s->sy = tgt.sy; s->ox = tgt.ox;
     s->game_w = game_w; s->game_h = game_h; s->gamma = gamma_value;
     s->readback = readback;
-    if (probe_frame_ns || !s->probe_ns) s->probe_ns = probe_frame_ns;
+    if (probe_frame_ns || !s->probe_ns) s->probe_ns = probe_frame_ns;   /* a replaced frame passes its probe on */
     {   /* NFSPC_STEP_ADDR=<hex>: the game's step counter goes with the picture (the host times new steps on screen) */
         static uint32_t step_addr; static int init;
         if (!init) { init = 1; const char *v = getenv("NFSPC_STEP_ADDR"); if (v) step_addr = (uint32_t)strtoul(v, NULL, 16); }
         s->step = step_addr ? rd32(step_addr) : 0;
-    }   /* a replaced frame passes its probe on */
+    }
     memcpy(s->fog, fog_tables, sizeof s->fog[0] * nfog);
     for (unsigned k = 0; k < s->l.nstates; k++) {
         const float *f = s->l.states[k].fog_table;
