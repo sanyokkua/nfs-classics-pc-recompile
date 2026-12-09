@@ -3,6 +3,16 @@
 Short and honest, for players: what changed that they can see, in plain words. "Updated runtime" when nothing visible
 changed. Installed an earlier version? Say so: "open the new installer and choose Rebuild; your saves and settings stay."
 
+## Unreleased
+
+- NFS SE, Race aspect 16:9 and 16:10:
+  - the start lights are 5 equal boxes over the whole width (before: 6 boxes of uneven width, cut at the right);
+  - in the cockpit, the steering wheel keeps its shape in every car (before: the right part of the Diablo's and the
+    Viper's wheel was smeared next to the map). The map now stays next to the wheel instead of at the right edge.
+  4:3 looks as before.
+- NFS SE, Race resolution 2x to 4x (every aspect): buildings and other scenery at the right of the picture no longer
+  vanish too early. Installed 0.1.0? Open the new installer and choose Rebuild; your saves and settings stay.
+
 ## 0.1.0 — 2026-12-09
 
 First public release. All five games (The Need for Speed SE, Need for Speed II SE, Need for Speed III Hot Pursuit, Need
