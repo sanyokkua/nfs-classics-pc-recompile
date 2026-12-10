@@ -14,8 +14,9 @@ changed. Installed an earlier version? Say so: "open the new installer and choos
 - **Porsche Unleashed, menu sound:** the click sound no longer keeps repeating in the menus (the game fills its sound
   only every 50 ms while the front end loads; the port now keeps far enough ahead).
 - **Porsche Unleashed, gamepad:** the menus can be worked with the pad: the left stick or d-pad moves the pointer, A
-  clicks. For races, once per player in the game's Options > Controllers: default controller Gamepad, then reset
-  defaults (the help named only the first step).
+  clicks. In races the pad now works without setting it up: with a pad connected, a player still on the keyboard is
+  switched to the pad once (as Options > Controllers: Gamepad, then reset defaults). A player set back to the keyboard
+  in the game's Options is never switched again.
 - Installed 0.1.1? Open the new installer and choose Rebuild; your saves and settings stay.
 
 ## 0.1.1 — 2026-12-09

@@ -112,8 +112,11 @@ left stick press the horn, a right stick press the lights and **Back** resets th
 **Start** are Esc, the d-pad moves. The keyboard and mouse work as in the original games, and each game's own Options
 screen can change the controls. The settings menu's Controls page remaps the pad and the keys of the game you play, and has
 Vibration and Reset Controls. In Porsche Unleashed the menus are worked with a pointer: the left stick or d-pad moves
-it and **A** clicks. In races the pad works once per player, in the game's Options > Controllers: **default controller**
-> **Gamepad**, then **reset defaults** (RT gas, LT brake, A handbrake).
+it and **A** clicks. In races (RT gas, LT brake, A handbrake): with a pad connected, a player whose controls are on the
+keyboard is switched to the pad once, as the game's Options > Controllers does with **default controller** > **Gamepad**
+and **reset defaults**; the game saves it with the player. The port notes each switched player in its own file
+(`pad_switched.txt` beside `settings.ini`) and never switches that player again, so controls set back to the keyboard in
+the game's Options stay.
 
 ### The settings menu
 
@@ -201,8 +204,7 @@ To remove a game, delete its app from Applications and its folder.
 - **Porsche Unleashed:** the race's motion is not fully even: the game moves the cars 64 times a second and draws about
   100 pictures a second, so on a 120 Hz screen a few steps a second are never shown. A short sound glitch can be heard
   while the game loads (its own sound thread pauses). After "continue" at the start there are about 3 s without a
-  picture: the game's own speed test of the computer. The pad drives races only after it is set up once per player in
-  the game's Options > Controllers (Gamepad, then reset defaults); it is not chosen automatically. The game's own
+  picture: the game's own speed test of the computer.  The game's own
   "create player" fails in a copy of an installed game folder that already holds players.
 - **NFS III in 16:9 and 16:10:** the in-car cockpit is stretched to the screen's width (1.2x at 16:10, 1.33x at 16:9);
   the top panels, mirror and standings stay in the 4:3 middle, and the start-light bar under the mirror sits a little to

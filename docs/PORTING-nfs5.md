@@ -132,7 +132,7 @@ The renderer is `Drivers\voodoo2z.dll` in an installed game (SHA-1 `1d318694…`
   Build: 3.5 at 60 and 120: each passed as above.
   The countdown's crosshair lines are the game's own (the same in an Original shot). Not seen: smoothness on a real
   60/120 Hz screen (GPU path), split screen, the in-car and other camera modes beyond one cut per race start.
-- Not built: choosing Gamepad automatically (a pad pointer for the menus since section 9).
+- Built in section 9: a pad pointer for the menus, the pad's controls once per player.
 
 ## 6. Installer (2026-12-09, dev DMG, throwaway HOME, `NFSPC_NO_UI=1`)
 
@@ -299,6 +299,18 @@ did not control the game (menus, races). Two phone recordings with sound.
   After both steps (test pad): RT held, about 90 km/h in 3rd gear at 0:22 (shot). The port's help row and the README
   named only the first step; both now name both.
 - The owner's log shows the PS4 controller found at start, so the game was offered the joystick.
+- Owner's decision (2026-12-10): switch each player to the pad once. Where the controls live: not in a separate file;
+  the player's save (`<slot><name>.sav`) holds them and the game writes it when it quits (a run that quit through the
+  game's exit kept the joystick bindings in the next run). An input variable's binding (+0x14) is kind 3 for a key
+  (accelerate: scan code 0x48), kind 1 for a joystick (device, axis 1, direction -1). The Controllers page lists one
+  device with the test pad (0x51f050 = 1, a joystick by 0x51f080); "reset defaults" is 0x511f50 ->
+  0x51d1d0(0x51f230(index)).
+- `games/nfs5/padsetup.c`: the hook on the player's save load (0x4de9b0, cdecl name and slot flag) notes the player;
+  on the next menu frame (the variables are not there during the load) it checks a listed joystick and accelerate's
+  kind, writes the save name to `player/pad_switched.txt` and calls 0x51d1d0 with the joystick. "XXDefXX" (the game's
+  default) is skipped. Checked: fresh player (switched, joystick on the page, RT drives about 100 km/h at 0:22);
+  quit and start again (save keeps the joystick, no second switch); player already in the file (keyboard kept); no
+  pad (nothing); a copy of the owner's saves (`1KKK` switched once). Car log unchanged (22d31f9b, 2 runs).
 
 ### Other games and the car simulation
 
@@ -316,8 +328,9 @@ did not control the game (menus, races). Two phone recordings with sound.
   clicked; the flow behind them was run with `NFSPC_IMPORT_CD`.
 - Creating a player in a copy of the owner's installed folder fails (section 7).
 - Section 9: the pad pointer was checked with the test pad only (not with a real pad by hand); the race's pause menu
-  has no pad pointer (B and Start are Esc); the game is not switched to Gamepad automatically (the owner's decision is
-  open). A few ms of stale sound remain when the game's sound thread pauses at loads.
+  has no pad pointer (B and Start are Esc); a player set back to the keyboard by hand in the game's page was not tried
+  (with a pad the page lists only Gamepad; the file's rule was checked instead). A switched player's controls are saved
+  only when the game quits through its own exit, as with a change made by hand. A few ms of stale sound remain when the game's sound thread pauses at loads.
 - The front end runs unthrottled headless (about 250 pictures a second).
 - Race motion (section 8): a few steps a second are never shown; the beat between the game's steps, its pictures and
   the screen's refresh is not fixed.
