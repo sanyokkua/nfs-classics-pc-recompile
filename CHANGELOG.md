@@ -11,6 +11,21 @@ changed. Installed an earlier version? Say so: "open the new installer and choos
   smaller pieces (5.8 ms instead of 23 ms); the other four games sound as before (measured: no gaps, nothing replayed).
 - Porsche Unleashed input was measured: a key's answer reaches the screen in about 30 ms, as before; the delay felt in
   play was most likely the echo. The race's motion is not fully even yet (see Known issues).
+- **Porsche Unleashed, menu sound:** the click sound no longer keeps repeating in the menus (the game fills its sound
+  only every 50 ms while the front end loads; the port now keeps far enough ahead).
+- **Porsche Unleashed, gamepad:** the menus can be worked with the pad: the left stick or d-pad moves the pointer, A
+  clicks. In races the pad now works without setting it up: with a pad connected, a player still on the keyboard is
+  switched to the pad once (as Options > Controllers: Gamepad, then reset defaults). A player set back to the keyboard
+  in the game's Options is never switched again.
+- **Porsche Unleashed, sound still repeating (menu click, race loading, pause menu):** fixed at the cause. The game
+  restarts its sound at another rate and leaves its old sound buffer behind; the port kept that buffer playing, so its
+  last 400 ms repeated under everything after it. Now it stops, as on Windows.
+- **Porsche Unleashed, intro movies:** the pictures come evenly (15 a second) and the sound no longer crackles. The
+  port waited for the graphics card with the game's other threads held, and its sound thread starved. Every game drawn
+  through Glide now lets the game's other threads run while it waits for the graphics card.
+- **Porsche Unleashed, pause menu in a race:** the pad's pointer works there too (left stick or d-pad, A clicks).
+- **Porsche Unleashed, pad set-up:** if the app is closed before the game has saved a player switched to the pad, the
+  switch is done again at the next start; once the game has saved it, it is never done again.
 - Installed 0.1.1? Open the new installer and choose Rebuild; your saves and settings stay.
 
 ## 0.1.1 — 2026-12-09

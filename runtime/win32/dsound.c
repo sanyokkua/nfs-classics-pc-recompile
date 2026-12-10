@@ -54,6 +54,7 @@ typedef struct Buf {
     uint32_t next_off;
     int streamed;
     uint32_t last_play;                          /* the play cursor last reported to the game */
+    void *owner;                                 /* the IDirectSound that made it */
 } Buf;
 
 #define MAXBUFS 256
@@ -200,6 +201,7 @@ static void b_GetCaps(X86 *c) {
     wr32(p + 16, 0);
     RET(c, 2, DS_OK);
 }
+uint32_t (*dsound_fill_interval_ms)(void);
 static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
     uint32_t size = b->d ? b->d->size : 0, bl = (uint32_t)blk(b);
     pthread_mutex_lock(&mix_mu);
@@ -211,7 +213,12 @@ static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
      * written, the last lap of its ring again (an echo, a piece repeating). */
     int period = host_audio_period();
     uint32_t lead_ms = (uint32_t)((period > 0 ? period : 1024) * 1000 / 44100) + 15;
+    /* plus the game's own wait between fills: Porsche Unleashed sleeps 50 ms between fills while its menu movie plays
+     * (16 kHz) and writes only 5 ms past the write cursor; with 21 ms the play cursor ran into its 400 ms old sound
+     * every fill (the last clicks looping) */
+    if (dsound_fill_interval_ms) lead_ms += dsound_fill_interval_ms();
     if (playing) lead = ((uint32_t)b->rate * lead_ms / 1000) * bl;
+    if (size && lead > size / 2) lead = size / 2 / bl * bl;   /* never more than half the buffer */
     if (size && p >= size) p = 0;
     *play = p;
     *write = size ? (p + lead) % size : 0;
@@ -219,8 +226,8 @@ static void cursors(Buf *b, uint32_t *play, uint32_t *write) {
 static void b_GetCurrentPosition(X86 *c) {
     Buf *b = B(c);
     uint32_t p, w;
-    TRACE("IDirectSoundBuffer::GetCurrentPosition");
     cursors(b, &p, &w);
+    TRACE("IDirectSoundBuffer::GetCurrentPosition play=%u write=%u", p, w);
     b->last_play = p;
     if (ARG(1)) wr32(ARG(1), p);
     if (ARG(2)) wr32(ARG(2), w);
@@ -293,6 +300,7 @@ static void stream_account(Buf *b, uint32_t off, uint32_t bytes) {
     }
 }
 
+static void lock_copy(uint32_t addr, uint32_t len);
 static void b_Lock(X86 *c) {
     Buf *b = B(c);
     uint32_t off = ARG(1), bytes = ARG(2), pp1 = ARG(3), pb1 = ARG(4), pp2 = ARG(5), pb2 = ARG(6), flags = ARG(7);
@@ -304,6 +312,7 @@ static void b_Lock(X86 *c) {
     if (off >= size || bytes > size) { RET(c, 8, DSERR_INVALIDPARAM); return; }
     uint32_t l1 = size - off < bytes ? size - off : bytes, l2 = bytes - l1;
     if (audio_log > 0) stream_account(b, off, bytes);
+    if (audio_log > 1) lock_copy(b->d->addr + off, l1);
     if (pp1) wr32(pp1, b->d->addr + off);
     if (pb1) wr32(pb1, l1);
     if (pp2) wr32(pp2, l2 ? b->d->addr : 0);
@@ -374,7 +383,40 @@ static void b_Stop(X86 *c) {
     pthread_mutex_unlock(&mix_mu);
     RET(c, 1, DS_OK);
 }
-static void b_Unlock(X86 *c) { TRACE("IDirectSoundBuffer::Unlock"); RET(c, 5, DS_OK); }
+/* NFSPC_AUDIO_LOG=2: once a second, how many of the bytes the game's Locks handed out it changed (and left not zero)
+ * before Unlock, and every buffer the mixer plays (a buffer nobody writes any more replays its content) */
+static uint8_t lk_copy[65536];
+static uint32_t lk_addr, lk_len;
+static uint64_t lk_bytes, lk_changed, lk_t0, lk_nz;
+static void lock_copy(uint32_t addr, uint32_t len) {
+    lk_addr = addr; lk_len = len > sizeof lk_copy ? (uint32_t)sizeof lk_copy : len;
+    memcpy(lk_copy, M + addr, lk_len);
+}
+static void b_Unlock(X86 *c) {
+    TRACE("IDirectSoundBuffer::Unlock");
+    if (audio_log > 1 && lk_len && ARG(1) == lk_addr) {
+        uint32_t n = ARG(2) < lk_len ? ARG(2) : lk_len;
+        for (uint32_t i = 0; i < n; i++) lk_changed += M[lk_addr + i] != lk_copy[i];
+        for (uint32_t i = 0; i < n; i++) lk_nz += M[lk_addr + i] != 0;
+        lk_bytes += n; lk_len = 0;
+        uint64_t now = host_ticks_ns();
+        if (!lk_t0) lk_t0 = now;
+        if (now - lk_t0 >= 1000000000ull) {
+            x86_log("[audio] written %llu bytes, %llu changed, %llu not zero\n", (unsigned long long)lk_bytes, (unsigned long long)lk_changed, (unsigned long long)lk_nz);
+            lk_t0 = now; lk_bytes = lk_changed = lk_nz = 0;
+            pthread_mutex_lock(&mix_mu);
+            for (int k = 0; k < nmixbufs; k++) {
+                Buf *q = mixbufs[k];
+                uint64_t nz = 0;
+                if (q->d) for (uint32_t i = 0; i < q->d->size; i++) nz += M[q->d->addr + i] != 0;
+                x86_log("[audio]   buffer %d: %u bytes at %d Hz, playing %d, looping %d, %llu bytes not zero\n", k,
+                        q->d ? q->d->size : 0, q->freq ? (int)q->freq : q->rate, q->playing, q->looping, (unsigned long long)nz);
+            }
+            pthread_mutex_unlock(&mix_mu);
+        }
+    }
+    RET(c, 5, DS_OK);
+}
 static void b_Restore(X86 *c) { TRACE("IDirectSoundBuffer::Restore"); RET(c, 1, DS_OK); }
 
 static const ComMethod buffer_methods[] = {
@@ -395,7 +437,20 @@ static uint32_t buf_obj_new(Buf *b) {
 typedef struct { int refs; Buf *primary; } DS;
 
 static void ds_AddRef(X86 *c) { DS *d = com_host(ARG(0)); TRACE("IDirectSound::AddRef"); RET(c, 1, (uint32_t)++d->refs); }
-static void ds_Release(X86 *c) { DS *d = com_host(ARG(0)); TRACE("IDirectSound::Release"); if (d->refs > 0) d->refs--; RET(c, 1, (uint32_t)d->refs); }
+/* The last Release of a DirectSound object ends its buffers too: they go silent, as on Windows. NFS5 releases the
+ * object (to start its sound again at another rate) without releasing its looping buffer; kept playing, the old buffer
+ * repeated its last 400 ms under everything that followed (the menu click and the race-load and pause loops). */
+static void ds_Release(X86 *c) {
+    DS *d = com_host(ARG(0));
+    TRACE("IDirectSound::Release");
+    if (d->refs > 0 && --d->refs == 0) {
+        pthread_mutex_lock(&mix_mu);
+        for (int k = nmixbufs - 1; k >= 0; k--)
+            if (mixbufs[k]->owner == d) { mixbufs[k]->playing = 0; list_remove(mixbufs[k]); }
+        pthread_mutex_unlock(&mix_mu);
+    }
+    RET(c, 1, (uint32_t)d->refs);
+}
 static void ds_QueryInterface(X86 *c) {
     TRACE("IDirectSound::QueryInterface");
     if (ARG(2)) wr32(ARG(2), 0);
@@ -408,7 +463,7 @@ static void ds_CreateSoundBuffer(X86 *c) {
     uint32_t flags = rd32(desc + 4), bytes = rd32(desc + 8), wfx = rd32(desc + 16);
     TRACE("IDirectSound::CreateSoundBuffer flags=%x bytes=%u", flags, bytes);
     Buf *b = calloc(1, sizeof *b);
-    b->refs = 1; b->flags = flags; b->ch = 2; b->bits = 16; b->rate = 22050;
+    b->refs = 1; b->flags = flags; b->ch = 2; b->bits = 16; b->rate = 22050; b->owner = d;
     if (flags & DSBCAPS_PRIMARYBUFFER) {
         if (d->primary) {               /* only one primary buffer exists: share it */
             free(b);

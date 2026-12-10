@@ -100,7 +100,13 @@ static uint32_t state_index(void) {
     return list.nstates - 1;
 }
 
+/* The LFB copy (lfb_buf) still holds the picture: since its last readback only the game's own 565 writes through
+ * grLfbLock went into the frame. A lock then skips the readback, a GPU round trip of up to two refreshes (NFS5's
+ * movies lock the front buffer twice a picture, and the waits made them drop pictures). */
+static int lfb_mirror, mirror_buffer, mirror_w, mirror_h;
+
 static GOp *new_op(int kind) {
+    if (kind != OP_LFB) lfb_mirror = 0;
     if (list.nops == list.capops) {
         list.capops = list.capops ? list.capops * 2 : 4096;
         list.ops = realloc(list.ops, list.capops * sizeof *list.ops);
@@ -401,6 +407,15 @@ static void pace_60(void) {
     next = next + period > now && next + period - now <= period ? next + period : now + period;
 }
 
+/* waits of the game thread for the drawing side, without the guest lock (as a blocking driver call), so the game's
+ * sound thread and timers go on: unless a game layer holds the other threads or an interrupt-time callback runs */
+static int glide_release_begin(void) {
+    int r = !x86_hold_threads && !x86_atomic_depth;
+    if (r) x86_unlock();
+    return r;
+}
+static void glide_release_end(int r) { if (r) x86_lock(); }
+
 static void hand_over_rb(uint32_t *readback) {
     start_drawing();
     if (glide_pace && !readback) pace_60();
@@ -409,15 +424,19 @@ static void hand_over_rb(uint32_t *readback) {
         clock_gettime(CLOCK_REALTIME, &until);
         until.tv_nsec += 50000000;
         if (until.tv_nsec >= 1000000000) { until.tv_sec++; until.tv_nsec -= 1000000000; }
+        int r = glide_release_begin();
         pthread_mutex_lock(&wm);
         while (wnext && pthread_cond_timedwait(&wcv, &wm, &until) == 0) {}
         pthread_mutex_unlock(&wm);
+        glide_release_end(r);
     }
     if (!starts_with_full_clear()) {
         pthread_mutex_lock(&wm);
         wwaited += wcur || wnext;
         pthread_mutex_unlock(&wm);
+        int r = glide_release_begin();
         wait_idle();
+        glide_release_end(r);
     }
     pthread_mutex_lock(&wm);
     Slot *s = wnext ? wnext : &slots[wcur == &slots[0]];   /* the waiting frame's slot, else the one not being drawn */
@@ -504,9 +523,12 @@ static void gpu_readback(void) {
     readback_ready = 0;
     pthread_mutex_unlock(&wm);
     hand_over_rb(tgt.color);
+    /* a frame or more: held there, the guest lock starved NFS5's sound thread during its movies (crackle) */
+    int r = glide_release_begin();
     pthread_mutex_lock(&wm);
     while (!readback_ready) pthread_cond_wait(&wcv, &wm);
     pthread_mutex_unlock(&wm);
+    glide_release_end(r);
 }
 
 void glide_render_pending(int present) {
@@ -594,6 +616,7 @@ F(grBufferClear) {
 
 F(grBufferSwap) {
     uint64_t blk_t0 = host_ticks_ns();
+    lfb_mirror = 0;
     print_callers();
     frame_no++;
     if (gtrace >= 2) GTRACE("grBufferSwap %u (%u ops)\n", ARG(0), list.nops);
@@ -973,6 +996,7 @@ static void lfb_fit(void) {
     if (lfb_buf && stride == lfb_stride && rows <= lfb_rows) return;
     if (lfb_buf) x86_free(lfb_buf);
     lfb_buf = x86_alloc(stride * rows, 4096);
+    lfb_mirror = 0;
     lfb_stride = stride; lfb_rows = rows;
 }
 
@@ -1028,7 +1052,11 @@ F(grLfbLock) {
     uint32_t type = ARG(0) & 1, info = ARG(5);
     lfb_fit();
     uint64_t blk_t0 = host_ticks_ns();
-    read_back(lfb_buf, lfb_stride, 0, 0, game_w, game_h);
+    int fmt = ARG(2) == 0xff ? 0 : (int)ARG(2);
+    if (!(lfb_mirror && (int)ARG(1) == mirror_buffer && game_w == mirror_w && game_h == mirror_h && fmt == 0))
+        read_back(lfb_buf, lfb_stride, 0, 0, game_w, game_h);
+    lfb_mirror = 1; mirror_buffer = (int)ARG(1); mirror_w = game_w; mirror_h = game_h;
+    if (type == 1 && fmt != 0) lfb_mirror = 0;     /* the copy then holds another format than a readback gives */
     block_note(BLK_LFB, blk_t0);
     if (type == 1) {
         free(lfb_before);
@@ -1077,6 +1105,7 @@ F(grLfbUnlock) {
 }
 static void lfb_write(int x, int y, int fmt, int w, int h, uint32_t stride, uint32_t data) {
     int bpp = fmt >= 4 && fmt <= 5 ? 4 : 2;
+    lfb_mirror = 0;
     uint32_t *px = malloc((size_t)w * h * 4);
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++) {

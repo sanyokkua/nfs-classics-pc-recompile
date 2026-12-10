@@ -3,6 +3,7 @@
  * (EA's THRASH interface over Glide 3), lifted as a module. */
 #include "../../runtime/win32/win32.h"
 #include "../../runtime/host/host.h"
+#include "addr.h"
 
 #include <string.h>
 
@@ -17,8 +18,9 @@ extern const unsigned x86_function_count_voodoo2;
 /* ---- the gamepad. The game's Options > Controllers > default controller "Gamepad" binds: accelerate / brake joystick
  * Y up / down, steer X, handbrake button 1, look behind 3, reset car 4, cameras 6, shift up 8, shift down 9 (seen in
  * its Controllers page, 2026-12-09). The pad is shown to the game so that those defaults are a modern layout: Y is the
- * triggers (RT up = accelerate, LT down = brake), X the left stick, the buttons A, -, X, Back, -, Y, -, RB, LB. The
- * keyboard stays the game's default controller until the player picks Gamepad there (the game keeps it per player). */
+ * triggers (RT up = accelerate, LT down = brake), X the left stick, the buttons A, -, X, Back, -, Y, -, RB, LB. A player
+ * starts on the keyboard; only Gamepad there and then "reset defaults" puts the joystick on the controls (the game keeps
+ * them in the player's save). The port does that once per player when a pad is there (padsetup.c). */
 static void pad_profile(const HostJoy *p, DIJoy *o) {
     o->axis[0] = p->lx;
     int32_t y = 32768 + ((int32_t)p->lt - (int32_t)p->rt) / 2;
@@ -34,7 +36,7 @@ static void pad_profile(const HostJoy *p, DIJoy *o) {
 }
 
 static const char *const controls[][3] = {
-    { "Pad set-up", "Options > Controllers", "Once per player: default controller > Gamepad. The game's own page changes any control." },
+    { "Pad set-up", "Automatic, once per player", "With a pad connected, a player whose controls are on the keyboard gets the pad's controls once (as Options > Controllers: Gamepad, then reset defaults). The game's own page changes any control; a player set back to the keyboard stays so." },
     { "Accelerate / Brake", "RT  /  LT", "By how far the trigger is pressed." },
     { "Steering", "Left stick", "" },
     { "Handbrake", "A", "" },
@@ -43,8 +45,25 @@ static const char *const controls[][3] = {
     { "Look Behind", "X", "" },
     { "Reset Car", "Back", "" },
     { "Pause / Menu: Back", "B  /  Start  (Esc)", "As the Esc key." },
-    { "Menus", "Mouse", "The game's menus are worked with the mouse." },
+    { "Menus: pointer / click", "Left stick or D-pad  /  A", "The game's menus and a race's pause menu are worked with a pointer, as with the mouse." },
 };
+
+/* the sound thread (0x58f880) sleeps this many ms between fills of its stream (8 at 32 kHz, 50 at 16 kHz while a menu
+ * movie plays) and fills from the write cursor to 5 ms past it (0x58f8f0) */
+static uint32_t sound_fill_interval_ms(void) { return M[0x6b48e1]; }
+
+/* the menus are worked with the mouse: the pad moves the pointer and A clicks, outside a race and while a race stands
+ * still (its step counter unchanged for 250 ms: the pause menu, the results), not while it runs */
+extern int nfs5_in_race;                 /* simtest.c */
+static int menus_shown(void) {
+    static uint32_t last_step;
+    static uint64_t since;
+    if (!nfs5_in_race) return 1;
+    uint32_t step = rd32(D_STEP);
+    uint64_t now = host_ticks_ns();
+    if (step != last_step || !since) { last_step = step; since = now; return 0; }
+    return now - since > 250000000ull;
+}
 
 void nfs5_render_setup(void);   /* render.c */
 void nfs5_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
@@ -53,6 +72,8 @@ void game_setup(void) {
     nfs5_render_setup();
     nfs5_fps60_setup();
     dinput_joy_profile = pad_profile;
+    dsound_fill_interval_ms = sound_fill_interval_ms;
+    host_pad_pointer(menus_shown);
     host_controls_info(controls, sizeof controls / sizeof controls[0]);
     host_pad_key(HOST_PAD_B, 0x1b);
     host_pad_key(HOST_PAD_START, 0x1b);

@@ -132,7 +132,7 @@ The renderer is `Drivers\voodoo2z.dll` in an installed game (SHA-1 `1d318694…`
   Build: 3.5 at 60 and 120: each passed as above.
   The countdown's crosshair lines are the game's own (the same in an Original shot). Not seen: smoothness on a real
   60/120 Hz screen (GPU path), split screen, the in-car and other camera modes beyond one cut per race start.
-- Not built: a menu cursor for the pad, choosing Gamepad automatically.
+- Built in section 9: a pad pointer for the menus, the pad's controls once per player.
 
 ## 6. Installer (2026-12-09, dev DMG, throwaway HOME, `NFSPC_NO_UI=1`)
 
@@ -260,6 +260,144 @@ counter. Checked in a throwaway HOME with a copy of the owner's saves; dev DMG, 
 - Main and the fixed build, 2 headless runs each with the section 4 test aids: all four give
   `[sim] tick 1664 (step 833): hash 8bb23b16 of the cars`.
 
+## 9. Second play-test: menu sound looping, gamepad (2026-12-10)
+
+Report: after clicking menu buttons the click sound repeated in a loop; the pad opened the port's settings menu but
+did not control the game (menus, races). Two phone recordings with sound.
+
+### Menu sound looping
+
+- Recordings: the audio's autocorrelation has its peak at 400-402 ms (and 800 ms) in the looping parts (main menu,
+  and once in a race), the length of the game's sound ring. The game had stopped filling the ring and the old lap
+  (the last clicks) played again.
+- Cause: the game's mixer thread (0x58f880) loops: EnterCriticalSection 0x6b1800, fill (0x58f8f0), Leave, `Sleep`
+  of byte 0x6b48e1 ms. The fill reads only the write cursor (`GetCurrentPosition(buf, NULL, &write)`) and fills from
+  its last end to write + dword 0x6ad790. Two modes (`NFSPC_WATCH`): 32 kHz, 51200-byte ring, sleep 8 ms, 5 ms past
+  the write cursor; while the front end loads, 16 kHz, 25600-byte ring, sleep 50 ms, 5 ms past. With the write cursor
+  21 ms ahead of the play cursor, each 50 ms sleep let the play cursor pass the written end: about 1860-4200 stale
+  frames a second in the 16 kHz phase (`NFSPC_AUDIO_LOG`). The trace shows each fill starting behind the play cursor.
+  A critical-section stall was ruled out (no wait over 5 ms on any critical section).
+- Fix: a game can tell the runtime its wait between fills (`dsound_fill_interval_ms`, `runtime/win32/dsound.c`); the
+  write cursor is that much further ahead (at most half the buffer). Porsche Unleashed returns its own sleep byte
+  (`games/nfs5/nfs5.c`): the write cursor is about 29 ms ahead at 32 kHz and 71 ms at 16 kHz. Microsoft documents
+  the write cursor as typically about 15 ms ahead; the game's 50 ms sleep needs more than that, so the lead follows the
+  game's own wait instead of a fixed value.
+- Evidence (windowed, owner's saves): 16 kHz phase, main 4200 stale frames a second, fixed 0; races and menus at
+  32 kHz 0, except a few ms of stale sound when the game's sound thread pauses at loads (up to about 80 ms, seen once
+  in a race: 142 frames). The 16 kHz phase in these runs lasted about 2 s; how long it lasted in the owner's play is
+  not known.
+
+### Gamepad
+
+- Menus: the game's menus take only the mouse (window messages). New `host_pad_pointer(active)`: while the game says
+  so, the left stick (speed by deflection, full: the screen's width a second) and the d-pad move the game's pointer and
+  A is the left button; Porsche Unleashed turns it on outside races. Checked headless with the test pad: the pointer
+  moves to "continue", A opens the main menu.
+- Races: the game reads the joystick only when the player's controls are on it. In Options > Controllers, picking
+  default controller Gamepad changes nothing by itself; "reset defaults" then puts the joystick on every control
+  (shots of the page before and after). Fresh player and the owner's player: Keyboard (no joystick reads in a race).
+  After both steps (test pad): RT held, about 90 km/h in 3rd gear at 0:22 (shot). The port's help row and the README
+  named only the first step; both now name both.
+- The owner's log shows the PS4 controller found at start, so the game was offered the joystick.
+- Owner's decision (2026-12-10): switch each player to the pad once. Where the controls live: not in a separate file;
+  the player's save (`<slot><name>.sav`) holds them and the game writes it when it quits (a run that quit through the
+  game's exit kept the joystick bindings in the next run). An input variable's binding (+0x14) is kind 3 for a key
+  (accelerate: scan code 0x48), kind 1 for a joystick (device, axis 1, direction -1). The Controllers page lists one
+  device with the test pad (0x51f050 = 1, a joystick by 0x51f080); "reset defaults" is 0x511f50 ->
+  0x51d1d0(0x51f230(index)).
+- `games/nfs5/padsetup.c`: the hook on the player's save load (0x4de9b0, cdecl name and slot flag) notes the player;
+  on the next menu frame (the variables are not there during the load) it checks a listed joystick and accelerate's
+  kind, writes the save name to `player/pad_switched.txt` and calls 0x51d1d0 with the joystick. "XXDefXX" (the game's
+  default) is skipped. Checked: fresh player (switched, joystick on the page, RT drives about 100 km/h at 0:22);
+  quit and start again (save keeps the joystick, no second switch); player already in the file (keyboard kept); no
+  pad (nothing); a copy of the owner's saves (`1KKK` switched once). Car log unchanged (22d31f9b, 2 runs).
+
+### Other games and the car simulation
+
+- nfs1-nfs4 from the branch's dev DMG, 30 s windowed each: 256-frame device, longest callback gap 10.7-13.1 ms, 0
+  stale frames (nfs2-nfs4 streams); the test pad's d-pad down and A give the keys Down and Enter in every game. They do
+  not set `dsound_fill_interval_ms` or the pad pointer, so their write cursor and menus are as before.
+- Car simulation (section 4 aids, same HOME and player): main and the branch, 2 runs each, all
+  `[sim] tick 1664 (step 833): hash 22d31f9b of the cars`.
+
+## 10. Third play-test: sound loop again, intro movies, pause menu pad, pad marker (2026-12-10)
+
+Report (phone recording with sound, dev DMG of section 9): the menu click sound still repeated; the intro movies were
+choppy with broken sound; the pad did nothing in a race's pause menu. Review of the marker in `pad_switched.txt`.
+
+### Sound loop: an old sound buffer kept playing
+
+- Recording: a 400 ms loop (envelope autocorrelation r about 0.7) while the race loads (60-66 s) and in the race's
+  pause menu (124-134 s). Reproduced in a real-time windowed run with a copy of the owner's saves (headless runs did
+  not show it): `NFSPC_WAV` (now recorded before the volume, so a muted run records) held one identical 400 ms block
+  (same rms each second) through the race load and the whole pause.
+- What the game wrote: `NFSPC_AUDIO_LOG=2` (new: bytes the game changed in each Lock and how many are not zero, once a
+  second, and every buffer the mixer plays). In the race load and the pause the game writes only zeros into its ring,
+  yet the output looped. The buffer list showed three looping buffers: the game releases its DirectSound object
+  (`IDirectSound::Release`) to start its sound again at another rate (32 kHz, 16 kHz, 32 kHz) without releasing its
+  buffer. The runtime kept such a buffer playing; the 16 kHz one (400 ms) repeated its last content under everything
+  after it: the menu clicks and the race-load and pause loops. On Windows the last Release of the DirectSound object
+  ends its buffers.
+- Fix (`runtime/win32/dsound.c`): each buffer knows its DirectSound object; that object's last Release stops its
+  buffers and takes them out of the mix.
+- Evidence: same steps, same saves: after the fix one buffer is mixed, the race load and the pause are silent in the
+  capture (no 400 ms repeat); before, the identical block repeated for 5 s and 13 s.
+- Section 9's fill-interval lead is still right for the 16 kHz phase (stale frames 4200 a second before, 0 after), but
+  it was not the loop the owner heard.
+
+### Intro movies: choppy picture, crackling sound
+
+- The movies (`EArts-av.mad`, `inPC-av.mad`, 15 pictures a second: MAD frame time 0x42aaab/65536 = 66.7 ms) write each
+  picture into the front buffer through `grLfbLock` (a write lock, then a read lock), never swapping. Each lock read the
+  framebuffer back from the GPU (up to two host refreshes) with the guest lock held: the game thread waited 1.5-1.8 s
+  of every 2 s there (`NFSPC_GLIDE_STATS`). The sound thread got the lock 25 times a second instead of about 97, and
+  1000-3000 frames a second were played before the game wrote them (`NFSPC_AUDIO_LOG`): the crackle.
+- Fixes (`runtime/glide/glide.c`): the waits for the GPU (readback, the hand-over of a frame) drop the guest lock, as a
+  blocking driver call (not while a game layer holds the threads or a callback runs). A lock skips the readback while
+  the LFB copy is still the picture: since its last readback only the game's own 565 writes through `grLfbLock` went
+  into the frame (no triangles, clears or `grLfbWriteRegion`, no swap, same buffer and size).
+- With the lock free, the sound thread still waited: the movie loop and the sound thread share the mixer's critical
+  section 0x6b1800, and a waiter slept 200 us and tried again while the busy owner took the section again first (fills
+  20-60 ms apart, native stack samples: 45% of the sound thread in `EnterCriticalSection`). Fix
+  (`runtime/win32/win9x_more.c`): Leave hands the section to the first waiting thread, as Windows wakes it.
+- Evidence (windowed, intro not skipped, 26-30 s): LFB lock waits 0 ms (were 1.5-1.8 s per 2 s); sound fills 94-98 a
+  second, 0 stale frames, no gap over 25 ms between fills. Picture pacing (time between the game's changed front-buffer
+  writes): each picture is two writes (even rows, then odd rows); after the fix they come 2 ms apart and 313 of 320
+  pictures are 60-75 ms apart (1 gap over 100 ms, the change of movie); before, the second half came 20-40 ms later
+  (a half-new picture on screen) and 14 gaps were over 100 ms.
+- The FPS counter's 3.9 in the recording counts the game's buffer swaps, which the movies do not use.
+
+### Pad in the race's pause menu
+
+- The pause menu is a pointer menu (shot: the game's mouse pointer over continue / race again / quit). The pad pointer
+  was off for the whole race. Now it is on while the race stands still: the race step counter (0x606ac4) unchanged
+  for 250 ms (the pause menu, the results); off as soon as the race runs.
+- Evidence (test pad, headless): Esc pauses, the d-pad moves the pointer to "continue", A resumes the race (the step
+  counter runs again: 0x3d0, 0x3f0, 0x410).
+
+### Pad marker: kept as pending until the game saves the player
+
+- The owner's logs: in the session that switched player 1KKK the game wrote the save right after ("Saving for KKK"),
+  so the owner's save holds the joystick (accelerate kind 1 when loaded). The trap was real for a session closed before
+  the game saves: the marker said done while the save kept the keyboard.
+- `pad_switched.txt` now keeps `<save name> pending` or `<save name> saved`. A hook on the save (0x4deda0, cdecl: the
+  player's name, "KKK"; matched to the save name "1KKK") turns pending into saved. On load a pending player whose
+  accelerate is still on a key is switched again; a saved player never (Keyboard picked in Options stays). A line with
+  the name alone (section 9's format) counts as pending.
+- Evidence (fresh home, player OGD, test pad): run 1 switches, quits without the game's exit: `4OGD pending`; run 2
+  switches again ("the game had not saved them"), the game's exit saves: `4OGD saved`; run 3: accelerate on the
+  joystick, nothing done. The owner's saves with the old line `1KKK`: joystick already there, nothing done.
+
+### Other games and the car simulation
+
+- nfs1-nfs4 from the branch's dev DMG, 35 s windowed each with the intro movies: 256-frame device, longest callback gap
+  10.7-10.8 ms, 0 stale frames, no errors. NFS III's intro (990 LFB locks, the guard skipping readbacks) shot headless
+  at 6, 12 and 28 s: the Dolby logo and the opening movie drawn whole. Races were not entered in nfs1-nfs4, and their
+  car logs were not compared (no ready gate there); the changes touch sound buffers, critical sections and Glide waits,
+  not their simulation code.
+- Car simulation (NFS5, same HOME and player, 2 runs): `[sim] tick 1664 (step 833): hash 22d31f9b of the cars`.
+- Unit tests: import_disc_test and platform_names_test pass; x87_difftest not run (unicorn missing; no lifter change).
+
 ## Not verified / open
 
 - Saving: profiles are written (log "Saving for TEST"); loading them back in a new start is not tested.
@@ -267,6 +405,12 @@ counter. Checked in a throwaway HOME with a copy of the owner's saves; dev DMG, 
 - The installer's two dialogs for the missing CD data were checked only as compiled AppleScript (`osacompile`), not
   clicked; the flow behind them was run with `NFSPC_IMPORT_CD`.
 - Creating a player in a copy of the owner's installed folder fails (section 7).
+- Section 9: the pad pointer was checked with the test pad only (not with a real pad by hand); a player set back to the keyboard by hand in the game's page was not tried
+  (with a pad the page lists only Gamepad; the file's rule was checked instead). A few ms of stale sound remain when
+  the game's sound thread pauses at loads.
+- Section 10: the sound loop, the movies and the pause-menu pad were checked on this Mac (M1 Pro, windowed, built-in
+  output), not on the owner's fullscreen 120 Hz setup; a player who picks Keyboard while still pending and closes the
+  app without the game's exit is switched again at the next start (the game had not saved that choice either).
 - The front end runs unthrottled headless (about 250 pictures a second).
 - Race motion (section 8): a few steps a second are never shown; the beat between the game's steps, its pictures and
   the screen's refresh is not fixed.
