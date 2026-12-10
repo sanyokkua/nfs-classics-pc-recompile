@@ -320,6 +320,84 @@ did not control the game (menus, races). Two phone recordings with sound.
 - Car simulation (section 4 aids, same HOME and player): main and the branch, 2 runs each, all
   `[sim] tick 1664 (step 833): hash 22d31f9b of the cars`.
 
+## 10. Third play-test: sound loop again, intro movies, pause menu pad, pad marker (2026-12-10)
+
+Report (phone recording with sound, dev DMG of section 9): the menu click sound still repeated; the intro movies were
+choppy with broken sound; the pad did nothing in a race's pause menu. Review of the marker in `pad_switched.txt`.
+
+### Sound loop: an old sound buffer kept playing
+
+- Recording: a 400 ms loop (envelope autocorrelation r about 0.7) while the race loads (60-66 s) and in the race's
+  pause menu (124-134 s). Reproduced in a real-time windowed run with a copy of the owner's saves (headless runs did
+  not show it): `NFSPC_WAV` (now recorded before the volume, so a muted run records) held one identical 400 ms block
+  (same rms each second) through the race load and the whole pause.
+- What the game wrote: `NFSPC_AUDIO_LOG=2` (new: bytes the game changed in each Lock and how many are not zero, once a
+  second, and every buffer the mixer plays). In the race load and the pause the game writes only zeros into its ring,
+  yet the output looped. The buffer list showed three looping buffers: the game releases its DirectSound object
+  (`IDirectSound::Release`) to start its sound again at another rate (32 kHz, 16 kHz, 32 kHz) without releasing its
+  buffer. The runtime kept such a buffer playing; the 16 kHz one (400 ms) repeated its last content under everything
+  after it: the menu clicks and the race-load and pause loops. On Windows the last Release of the DirectSound object
+  ends its buffers.
+- Fix (`runtime/win32/dsound.c`): each buffer knows its DirectSound object; that object's last Release stops its
+  buffers and takes them out of the mix.
+- Evidence: same steps, same saves: after the fix one buffer is mixed, the race load and the pause are silent in the
+  capture (no 400 ms repeat); before, the identical block repeated for 5 s and 13 s.
+- Section 9's fill-interval lead is still right for the 16 kHz phase (stale frames 4200 a second before, 0 after), but
+  it was not the loop the owner heard.
+
+### Intro movies: choppy picture, crackling sound
+
+- The movies (`EArts-av.mad`, `inPC-av.mad`, 15 pictures a second: MAD frame time 0x42aaab/65536 = 66.7 ms) write each
+  picture into the front buffer through `grLfbLock` (a write lock, then a read lock), never swapping. Each lock read the
+  framebuffer back from the GPU (up to two host refreshes) with the guest lock held: the game thread waited 1.5-1.8 s
+  of every 2 s there (`NFSPC_GLIDE_STATS`). The sound thread got the lock 25 times a second instead of about 97, and
+  1000-3000 frames a second were played before the game wrote them (`NFSPC_AUDIO_LOG`): the crackle.
+- Fixes (`runtime/glide/glide.c`): the waits for the GPU (readback, the hand-over of a frame) drop the guest lock, as a
+  blocking driver call (not while a game layer holds the threads or a callback runs). A lock skips the readback while
+  the LFB copy is still the picture: since its last readback only the game's own 565 writes through `grLfbLock` went
+  into the frame (no triangles, clears or `grLfbWriteRegion`, no swap, same buffer and size).
+- With the lock free, the sound thread still waited: the movie loop and the sound thread share the mixer's critical
+  section 0x6b1800, and a waiter slept 200 us and tried again while the busy owner took the section again first (fills
+  20-60 ms apart, native stack samples: 45% of the sound thread in `EnterCriticalSection`). Fix
+  (`runtime/win32/win9x_more.c`): Leave hands the section to the first waiting thread, as Windows wakes it.
+- Evidence (windowed, intro not skipped, 26-30 s): LFB lock waits 0 ms (were 1.5-1.8 s per 2 s); sound fills 94-98 a
+  second, 0 stale frames, no gap over 25 ms between fills. Picture pacing (time between the game's changed front-buffer
+  writes): each picture is two writes (even rows, then odd rows); after the fix they come 2 ms apart and 313 of 320
+  pictures are 60-75 ms apart (1 gap over 100 ms, the change of movie); before, the second half came 20-40 ms later
+  (a half-new picture on screen) and 14 gaps were over 100 ms.
+- The FPS counter's 3.9 in the recording counts the game's buffer swaps, which the movies do not use.
+
+### Pad in the race's pause menu
+
+- The pause menu is a pointer menu (shot: the game's mouse pointer over continue / race again / quit). The pad pointer
+  was off for the whole race. Now it is on while the race stands still: the race step counter (0x606ac4) unchanged
+  for 250 ms (the pause menu, the results); off as soon as the race runs.
+- Evidence (test pad, headless): Esc pauses, the d-pad moves the pointer to "continue", A resumes the race (the step
+  counter runs again: 0x3d0, 0x3f0, 0x410).
+
+### Pad marker: kept as pending until the game saves the player
+
+- The owner's logs: in the session that switched player 1KKK the game wrote the save right after ("Saving for KKK"),
+  so the owner's save holds the joystick (accelerate kind 1 when loaded). The trap was real for a session closed before
+  the game saves: the marker said done while the save kept the keyboard.
+- `pad_switched.txt` now keeps `<save name> pending` or `<save name> saved`. A hook on the save (0x4deda0, cdecl: the
+  player's name, "KKK"; matched to the save name "1KKK") turns pending into saved. On load a pending player whose
+  accelerate is still on a key is switched again; a saved player never (Keyboard picked in Options stays). A line with
+  the name alone (section 9's format) counts as pending.
+- Evidence (fresh home, player OGD, test pad): run 1 switches, quits without the game's exit: `4OGD pending`; run 2
+  switches again ("the game had not saved them"), the game's exit saves: `4OGD saved`; run 3: accelerate on the
+  joystick, nothing done. The owner's saves with the old line `1KKK`: joystick already there, nothing done.
+
+### Other games and the car simulation
+
+- nfs1-nfs4 from the branch's dev DMG, 35 s windowed each with the intro movies: 256-frame device, longest callback gap
+  10.7-10.8 ms, 0 stale frames, no errors. NFS III's intro (990 LFB locks, the guard skipping readbacks) shot headless
+  at 6, 12 and 28 s: the Dolby logo and the opening movie drawn whole. Races were not entered in nfs1-nfs4, and their
+  car logs were not compared (no ready gate there); the changes touch sound buffers, critical sections and Glide waits,
+  not their simulation code.
+- Car simulation (NFS5, same HOME and player, 2 runs): `[sim] tick 1664 (step 833): hash 22d31f9b of the cars`.
+- Unit tests: import_disc_test and platform_names_test pass; x87_difftest not run (unicorn missing; no lifter change).
+
 ## Not verified / open
 
 - Saving: profiles are written (log "Saving for TEST"); loading them back in a new start is not tested.
@@ -327,10 +405,12 @@ did not control the game (menus, races). Two phone recordings with sound.
 - The installer's two dialogs for the missing CD data were checked only as compiled AppleScript (`osacompile`), not
   clicked; the flow behind them was run with `NFSPC_IMPORT_CD`.
 - Creating a player in a copy of the owner's installed folder fails (section 7).
-- Section 9: the pad pointer was checked with the test pad only (not with a real pad by hand); the race's pause menu
-  has no pad pointer (B and Start are Esc); a player set back to the keyboard by hand in the game's page was not tried
-  (with a pad the page lists only Gamepad; the file's rule was checked instead). A switched player's controls are saved
-  only when the game quits through its own exit, as with a change made by hand. A few ms of stale sound remain when the game's sound thread pauses at loads.
+- Section 9: the pad pointer was checked with the test pad only (not with a real pad by hand); a player set back to the keyboard by hand in the game's page was not tried
+  (with a pad the page lists only Gamepad; the file's rule was checked instead). A few ms of stale sound remain when
+  the game's sound thread pauses at loads.
+- Section 10: the sound loop, the movies and the pause-menu pad were checked on this Mac (M1 Pro, windowed, built-in
+  output), not on the owner's fullscreen 120 Hz setup; a player who picks Keyboard while still pending and closes the
+  app without the game's exit is switched again at the next start (the game had not saved that choice either).
 - The front end runs unthrottled headless (about 250 pictures a second).
 - Race motion (section 8): a few steps a second are never shown; the beat between the game's steps, its pictures and
   the screen's refresh is not fixed.
