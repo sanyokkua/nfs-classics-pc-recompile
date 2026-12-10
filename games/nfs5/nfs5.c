@@ -17,9 +17,9 @@ extern const unsigned x86_function_count_voodoo2;
 /* ---- the gamepad. The game's Options > Controllers > default controller "Gamepad" binds: accelerate / brake joystick
  * Y up / down, steer X, handbrake button 1, look behind 3, reset car 4, cameras 6, shift up 8, shift down 9 (seen in
  * its Controllers page, 2026-12-09). The pad is shown to the game so that those defaults are a modern layout: Y is the
- * triggers (RT up = accelerate, LT down = brake), X the left stick, the buttons A, -, X, Back, -, Y, -, RB, LB. The
- * keyboard stays the game's default controller until the player picks Gamepad there and then "reset defaults" (only that
- * puts the joystick on the controls; the game keeps it per player). */
+ * triggers (RT up = accelerate, LT down = brake), X the left stick, the buttons A, -, X, Back, -, Y, -, RB, LB. A player
+ * starts on the keyboard; only Gamepad there and then "reset defaults" puts the joystick on the controls (the game keeps
+ * them in the player's save). The port does that once per player when a pad is there (padsetup.c). */
 static void pad_profile(const HostJoy *p, DIJoy *o) {
     o->axis[0] = p->lx;
     int32_t y = 32768 + ((int32_t)p->lt - (int32_t)p->rt) / 2;
@@ -35,7 +35,7 @@ static void pad_profile(const HostJoy *p, DIJoy *o) {
 }
 
 static const char *const controls[][3] = {
-    { "Pad set-up", "Options > Controllers", "Once per player: default controller > Gamepad, then reset defaults (the controls become the joystick's). The game's own page changes any control." },
+    { "Pad set-up", "Automatic, once per player", "With a pad connected, a player whose controls are on the keyboard gets the pad's controls once (as Options > Controllers: Gamepad, then reset defaults). The game's own page changes any control; a player set back to the keyboard stays so." },
     { "Accelerate / Brake", "RT  /  LT", "By how far the trigger is pressed." },
     { "Steering", "Left stick", "" },
     { "Handbrake", "A", "" },

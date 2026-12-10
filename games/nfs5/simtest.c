@@ -81,7 +81,9 @@ void HOOK(A_RACE)(X86 *c) {               /* a race, from its set-up to its end 
 }
 
 extern void ORIG(A_FRAME_TOP)(X86 *c);
+void nfs5_pad_frame(X86 *c);              /* padsetup.c */
 void HOOK(A_FRAME_TOP)(X86 *c) {          /* the top of a race frame when called from there (game thread) */
+    if (!nfs5_in_race) nfs5_pad_frame(c);
     if (rd32(c->r[ESP]) != R_FRAME_TOP || !nfs5_in_race) { ORIG(A_FRAME_TOP)(c); return; }
     if (ticks < 0 && !lockstep) { set_ticks(0); race_starts(); }
     else if (lockstep) {                  /* the timer thread runs n ticks, now */
