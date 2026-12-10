@@ -16,7 +16,7 @@
 //                         of t: when the game has presented n frames (follows the game's pace on a busy machine; a
 //                         loading screen presents none); R<t>: race seconds (host_test_race_time)
 //   NFSPC_PAD="t:name:value;..." a virtual pad (see parse_pad)
-//   NFSPC_WAV=file.wav    every sample sent to the speakers (after the volume) is also written there
+//   NFSPC_WAV=file.wav    every sample the mixer gives (before the volume, so a muted run records it) is written there
 //   NFSPC_OVERLAY_SCRIPT, NFSPC_OVERLAY_SHOT   the overlay's test script and shots of the window (overlay_core.cpp)
 //   NFSPC_TEST_SET="frame:key=value,...;+ms:key=value;@s:key=value;..."   changes settings rows (settings.ini keys and
 //                         values) at those game frames, ms after the previous entry, or s seconds after the start, as
@@ -1161,13 +1161,9 @@ namespace
     FILE *g_wav;
     std::atomic<int> g_audio_period{0};
 
-    // Master Volume and Mute, then NFSPC_WAV: the file holds what goes to the speakers.
+    // NFSPC_WAV (the mixer's output), then Master Volume and Mute.
     void AudioOut(int16_t *buf, int frames_n)
     {
-        const int vol = s_mute.load() ? 0 : s_volume.load();
-        if (vol != 100)
-            for (int k = 0; k < frames_n * 2; k++)
-                buf[k] = (int16_t)((int32_t)buf[k] * vol / 100);
         static bool tried;
         if (!tried) {
             tried = true;
@@ -1183,6 +1179,11 @@ namespace
             fwrite(buf, 4, (size_t)frames_n, g_wav);
             fflush(g_wav);
         }
+        /* NFSPC_WAV: what the mixer gives, before the volume (a muted test run still records it) */
+        const int vol = s_mute.load() ? 0 : s_volume.load();
+        if (vol != 100)
+            for (int k = 0; k < frames_n * 2; k++)
+                buf[k] = (int16_t)((int32_t)buf[k] * vol / 100);
     }
 
     void SDLCALL AudioCb(void *, SDL_AudioStream *s, int need, int)
