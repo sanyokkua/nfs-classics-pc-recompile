@@ -318,6 +318,27 @@ change (two such runs differ by 1.9-2.0 mean, 4.9 % of pixels: the opponents).
   Before/after at 854 x 480: the main menu 107..639 -> 107..746; 16:10 64..703; 4:3 unchanged; car log identical
   through step 2300; split screen unchanged.
 
+## 10. Check of the 2026-12-09/10 fixes of the other games (2026-12-10)
+
+Fixes found in NFS SE, NFS III and Porsche Unleashed, checked on `nfs4.exe` (headless, 1x, the scripted single race
+frozen at step 700, cockpit and chase cameras). Nothing needed a change.
+
+- Nested 2D wrappers (NFS III): the only unshifted wrapper is the HUD (0x4cf3c0, Modern Patch address). In the lifted
+  code neither the HUD nor the 3D part (0x510e30) reaches itself or the other through direct calls; the HUD reaches
+  the clip rectangle (0x453e60), which does not touch the shift, and not the projection. Shots at 16:9: the map's route
+  in its box, LAP/TIME and damage panels where 4:3 has them (mean difference 1.24 over the top 80 rows), the gauges
+  and needles on their dials (0.32 over the gauge block).
+- In-car view: the dashboard and wheel are 3D and widen with the view (no 2D dashboard as in NFS III); the gauges are
+  HUD pieces in the 4:3 middle.
+- View Distance: Advanced Graphics "viewlevel" is 0x7c3d3c (config.dat 0x138; 0 Full, 1 Far, 2 Medium, 3 Close, text
+  ids 750..747). The Modern Patch's defaults (0x4c1ce3) and the top machine class (table 0x5b9be0: 3, 3, 2, 1, 1) both
+  give Far, as NFS III's CD. Full at race step 1200 (frozen): 4,965 triangles against 3,805 at Far (+30 %), 2.6 % of pixels
+  changed; car positions the same. Not changed (speed on the GPU not measured).
+- Screen-space cull limits (NFS SE): the game always draws in 640 x 480 units; the right 16:9 band shows the scenery.
+- Pad in the pause menu (Porsche Unleashed): the pause menu takes keys; the virtual pad's Start opens it and d-pad
+  down moves the selection (shots). With a pad present the game binds it on the first start (section 6), unlike
+  Porsche Unleashed, which needs Gamepad picked in its options.
+
 ## Environment variables (tests)
 
 `NFSPC_SCALE=1..4`, `NFSPC_WIDE=0|1|2` (forces the game's Wide Screen flag; 2: on at 16:10), `NFSPC_FPS60=0|1|2`

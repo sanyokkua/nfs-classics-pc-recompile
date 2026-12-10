@@ -474,6 +474,23 @@ So the gap is the game's own View Distance, not the port: the owner's picture wa
 owner's exact place (1:39.5 into lap 1 is out of reach of the scripted drive); the check there is View Distance Far.
 No "draw farther" row: more than Far would need the game's track-section buffers checked, and nothing shows it is safe.
 
+## 6e. Check of the 2026-12-09/10 fixes of the other games (2026-12-10)
+
+Fixes found in NFS SE, NFS III and Porsche Unleashed, checked here (the CD's `NFS2SEA.EXE`, headless, 1x, the
+scripted race frozen at step 1000). Nothing needed a change.
+
+- Nested 2D wrappers (NFS III: an inner wrapper turned the 16:9 shift back on). Here the only wrapper is the start
+  lights (0x479de0); in the lifted code it calls no other hooked function (two direct callees, read in the lifted other build; its 4 indirect calls
+  are Glide's), and 2D is never shifted (1/w = 1). The projection (0x431e20) sets the shift for each view. The HUD
+  top bar at 16:9 and 16:10 equals the 4:3 one moved by EXT (mean difference 0.00).
+- Gauge needles (NFS III): the speedometer is a bar and digits, no needle; nothing to scale.
+- View Distance (NFS III: Far by default): F3 defaults to Far, the game's highest (section 6c).
+- Screen-space cull limits (NFS SE at 2x-4x): the game always draws in 640 x 480 units (`grSstWinOpen 640 x 480`;
+  the Resolution row scales in the Glide layer), so a pixel literal in the game sees the same numbers at every scale.
+  The 16:9 band right of x 640 shows the fence, trees, lamps and sparks (section 6d: the 16:10 middle equals 4:3).
+- Pad in the pause menu (Porsche Unleashed needed a pointer): the pause menu is driven by keys; the virtual pad's
+  Start opens it and the d-pad moves its selection (`NFSPC_PAD`, shots). Car log at 4:3, 16:9 and 16:10: identical.
+
 ## Environment variables (tests)
 
 `NFSPC_SCALE=1..4`, `NFSPC_WIDE=0|1|2` (4:3, 16:9, 16:10), `NFSPC_GLIDE_STATS=1` (frames and drawing time every 2 s; on the GPU: frames,
