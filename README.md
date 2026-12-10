@@ -186,11 +186,11 @@ To remove a game, delete its app from Applications and its folder.
 
 | Game | Race | Race | Settings menu |
 |---|---|---|---|
-| NFS SE | ![NFS SE, a race](docs/screenshots/nfs1-race.webp) | ![NFS SE, a race](docs/screenshots/nfs1-race-2.webp) | ![NFS SE, settings menu](docs/screenshots/nfs1-settings.webp) |
+| NFS SE | ![NFS SE, cockpit view in the Lamborghini Diablo](docs/screenshots/nfs1-race.webp) | ![NFS SE, chase view at the start](docs/screenshots/nfs1-race-2.webp) | ![NFS SE, settings menu](docs/screenshots/nfs1-settings.webp) |
 | NFS II SE | ![NFS II SE, a race](docs/screenshots/nfs2-race.webp) | ![NFS II SE, a race](docs/screenshots/nfs2-race-2.webp) | ![NFS II SE, settings menu](docs/screenshots/nfs2-settings.webp) |
-| NFS III | ![NFS III, a race](docs/screenshots/nfs3-race.webp) | ![NFS III, a race](docs/screenshots/nfs3-race-2.webp) | ![NFS III, settings menu](docs/screenshots/nfs3-settings.webp) |
+| NFS III | ![NFS III, Corvette cockpit view](docs/screenshots/nfs3-race.webp) | ![NFS III, chase view](docs/screenshots/nfs3-race-2.webp) | ![NFS III, settings menu](docs/screenshots/nfs3-settings.webp) |
 | High Stakes | ![High Stakes, a race](docs/screenshots/nfs4-race.webp) | ![High Stakes, a race](docs/screenshots/nfs4-race-2.webp) | ![High Stakes, settings menu](docs/screenshots/nfs4-settings.webp) |
-| Porsche Unleashed | ![Porsche Unleashed, a race](docs/screenshots/nfs5-race.webp) | ![Porsche Unleashed, a race](docs/screenshots/nfs5-race-2.webp) | ![Porsche Unleashed, settings menu](docs/screenshots/nfs5-settings.webp) |
+| Porsche Unleashed | ![Porsche Unleashed, cockpit view](docs/screenshots/nfs5-race.webp) | ![Porsche Unleashed, chase view](docs/screenshots/nfs5-race-2.webp) | ![Porsche Unleashed, settings menu](docs/screenshots/nfs5-settings.webp) |
 
 ## Known issues
 
