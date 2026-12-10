@@ -3,18 +3,22 @@
  * player picks Options > Controllers > default controller Gamepad and then "reset defaults"; a player starts on the
  * keyboard. After a player's save is loaded (0x4de9b0; on the next front-end frame, when its controls are set), if the
  * game lists a joystick and that player's accelerate is on the keyboard, the port does what "reset defaults" does with
- * Gamepad picked (0x51d1d0 with the joystick's device) once for that player and writes the player's save name in the
- * port's own file player/pad_switched.txt. A player in that file is never
- * switched again (Keyboard picked again in Options stays). The game saves the controls in the player's save as usual
- * (when it quits). */
+ * Gamepad picked (0x51d1d0 with the joystick's device) for that player. The port's own file player/pad_switched.txt
+ * keeps, a line each, "<save name> pending" (switched, the game has not saved it yet) or "<save name> saved". The game
+ * writes the controls into the player's save only when it quits through its own exit (0x4deda0); a player switched in
+ * a session closed otherwise still has the keyboard in the save and stays pending, so is switched again at the next
+ * load. Once the game has saved a pending player, the line becomes "saved" and that player is never switched again:
+ * Keyboard picked in Options stays. (A line with the name alone, from 0.1.1 dev builds, counts as pending.) */
 #include "../../runtime/win32/win32.h"
 #include "../../runtime/host/host.h"
 #include "addr.h"
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #define A_LOAD_PLAYER 004de9b0        /* cdecl (name, slot files): loads a player's save; al = 1 when it was read */
+#define A_SAVE_PLAYER 004deda0        /* cdecl (player name, ...): writes the player's save ("Saving for %s"); al = 1 when written */
 
 /* the game's own routines (cdecl) */
 #define F_VARIABLE     0x4b7ab0u      /* (name) -> a front-end variable */
@@ -72,25 +76,59 @@ static const char *marker_path(void) {
     snprintf(p, sizeof p, "%s/pad_switched.txt", d);
     return p;
 }
-static int switched_before(const char *name) {
+/* the marker file: up to 64 players, each with its state */
+enum { NOT_SWITCHED, PENDING, SAVED };
+#define MAX_PLAYERS 64
+static char names[MAX_PLAYERS][64];
+static int states[MAX_PLAYERS], nplayers;
+static void read_markers(void) {
     const char *p = marker_path();
     FILE *f = p ? fopen(p, "r") : NULL;
-    if (!f) return 0;
+    nplayers = 0;
+    if (!f) return;
     char line[256];
-    int found = 0;
-    while (!found && fgets(line, sizeof line, f)) {
+    while (nplayers < MAX_PLAYERS && fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
-        found = strcmp(line, name) == 0;
+        char *sp = strchr(line, ' ');
+        if (sp) *sp++ = 0;
+        if (!line[0] || strlen(line) >= sizeof names[0]) continue;
+        snprintf(names[nplayers], sizeof names[0], "%s", line);
+        states[nplayers++] = sp && strcmp(sp, "saved") == 0 ? SAVED : PENDING;
     }
     fclose(f);
-    return found;
 }
-static int mark_switched(const char *name) {
+static int write_markers(void) {
     const char *p = marker_path();
-    FILE *f = p ? fopen(p, "a") : NULL;
+    FILE *f = p ? fopen(p, "w") : NULL;
     if (!f) return 0;
-    int ok = fprintf(f, "%s\n", name) > 0;
+    int ok = 1;
+    for (int i = 0; i < nplayers; i++) ok &= fprintf(f, "%s %s\n", names[i], states[i] == SAVED ? "saved" : "pending") > 0;
     return fclose(f) == 0 && ok;
+}
+static int marker_state(const char *name) {
+    read_markers();
+    for (int i = 0; i < nplayers; i++) if (strcmp(names[i], name) == 0) return states[i];
+    return NOT_SWITCHED;
+}
+/* the save base name a pending marker has for a player name: the save routine gets the player's name ("KKK"), the load
+ * its save's base name, the slot digit and the name ("1KKK") */
+static const char *pending_for_player(const char *player) {
+    read_markers();
+    for (int i = 0; i < nplayers; i++)
+        if (states[i] == PENDING && names[i][0] >= '0' && names[i][0] <= '9' && strcasecmp(names[i] + 1, player) == 0)
+            return names[i];
+    return NULL;
+}
+static int set_marker(const char *name, int state) {
+    read_markers();
+    int i = 0;
+    while (i < nplayers && strcmp(names[i], name) != 0) i++;
+    if (i == nplayers) {
+        if (nplayers == MAX_PLAYERS) return 0;
+        snprintf(names[nplayers++], sizeof names[0], "%s", name);
+    }
+    states[i] = state;
+    return write_markers();
 }
 
 static char pending[64];                  /* a player's save just loaded (game thread) */
@@ -112,10 +150,30 @@ void nfs5_pad_frame(X86 *c) {
     memcpy(name, pending, sizeof name);
     pending[0] = 0;
     int dev = joystick_device(c);
-    if (dev < 0 || kind != (int)BIND_KEY || !name[0] || switched_before(name)) return;
-    if (!mark_switched(name)) { x86_log("[pad] %s: the port's player folder cannot be written; controls left\n", name); return; }
+    int state = marker_state(name);
+    if (dev < 0 || kind != (int)BIND_KEY || !name[0] || state == SAVED) return;
+    if (state != PENDING && !set_marker(name, PENDING)) {
+        x86_log("[pad] %s: the port's player folder cannot be written; controls left\n", name);
+        return;
+    }
     uint32_t a[1] = { (uint32_t)dev };
     call(c, F_DEFAULTS, 1, a);
-    x86_log("[pad] player save %s: controls set to the pad once (the game's reset defaults for Gamepad); accelerate %s\n",
-            name, accel_kind(c) == (int)BIND_KEY ? "still on the keyboard" : "on the pad");
+    x86_log("[pad] player save %s: controls set to the pad (the game's reset defaults for Gamepad)%s; accelerate %s\n",
+            name, state == PENDING ? " again: the game had not saved them" : "",
+            accel_kind(c) == (int)BIND_KEY ? "still on the keyboard" : "on the pad");
+}
+
+/* the game wrote a player's save: a pending switch is now in it (or the player's own later choice) */
+extern void ORIG(A_SAVE_PLAYER)(X86 *c);
+void HOOK(A_SAVE_PLAYER)(X86 *c) {
+    char name[64];
+    read_name(rd32(c->r[ESP] + 4), name, sizeof name);
+    ORIG(A_SAVE_PLAYER)(c);
+    const char *save = (c->r[EAX] & 0xff) == 1 && name[0] ? pending_for_player(name) : NULL;
+    if (save) {
+        char s[64];
+        snprintf(s, sizeof s, "%s", save);
+        int ok = set_marker(s, SAVED);
+        x86_log("[pad] player %s saved by the game (%s): the pad switch is kept%s\n", name, s, ok ? "" : " (marker not written)");
+    }
 }

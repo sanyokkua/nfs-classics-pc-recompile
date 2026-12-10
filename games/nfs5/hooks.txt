@@ -24,3 +24,4 @@ seed 0x4499e0
 0x004689c0   # a race picture: 60 / 120 fps (fps60.c)
 0x004611a0   # the picture's view from its camera: the blended camera (fps60.c)
 0x004de9b0   # a player's save loaded: the controls go to the pad once (padsetup.c)
+0x004deda0   # a player's save written: a pending pad switch is kept (padsetup.c)
