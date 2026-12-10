@@ -16,21 +16,36 @@
 
 uint32_t win32_current_thread_id(void);          /* kernel32.c */
 
-/* ---- critical sections: the CRITICAL_SECTION's own words (+8 recursion, +12 owner). Guest code runs one thread at a
- * time under the guest lock, so test-and-set needs no atomics; a waiter sleeps with the lock dropped. */
+/* ---- critical sections: the CRITICAL_SECTION's own words (+8 recursion, +12 owner, +16 the first waiting thread).
+ * Guest code runs one thread at a time under the guest lock, so test-and-set needs no atomics; a waiter sleeps with
+ * the lock dropped. Leave hands a section with a waiter to that waiter (owner set, count 0), as Windows wakes it:
+ * without it the owner took the section again before the sleeper woke, and a busy owner starved it (NFS5's movie loop
+ * and its sound thread: fills 20-60 ms apart, crackle). */
 static void InitializeCriticalSection(X86 *c) { memset(M + ARG(0), 0, 24); RET(c, 1, 0); }
 static void DeleteCriticalSection(X86 *c) { RET(c, 1, 0); }
 static void EnterCriticalSection(X86 *c) {
     uint32_t cs = ARG(0), me = win32_current_thread_id();
-    while (rd32(cs + 8) && rd32(cs + 12) != me) win32_unlocked_sleep_ns(200000);
+    for (;;) {
+        uint32_t n = rd32(cs + 8), owner = rd32(cs + 12);
+        if (owner == me || (!n && !owner)) break;           /* free, ours, or handed to us */
+        if (!rd32(cs + 16)) wr32(cs + 16, me);
+        win32_unlocked_sleep_ns(200000);
+    }
+    if (rd32(cs + 16) == me) wr32(cs + 16, 0);
     wr32(cs + 12, me);
     wr32(cs + 8, rd32(cs + 8) + 1);
     RET(c, 1, 0);
 }
 static void LeaveCriticalSection(X86 *c) {
-    uint32_t cs = ARG(0);
-    if (rd32(cs + 8) && rd32(cs + 12) == win32_current_thread_id() && !(wr32(cs + 8, rd32(cs + 8) - 1), rd32(cs + 8)))
-        wr32(cs + 12, 0);
+    uint32_t cs = ARG(0), me = win32_current_thread_id();
+    if (rd32(cs + 8) && rd32(cs + 12) == me) {
+        wr32(cs + 8, rd32(cs + 8) - 1);
+        if (!rd32(cs + 8)) {
+            uint32_t next = rd32(cs + 16);
+            wr32(cs + 12, next != me ? next : 0);
+            wr32(cs + 16, 0);
+        }
+    }
     RET(c, 1, 0);
 }
 
