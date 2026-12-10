@@ -42,5 +42,5 @@
     "apple-silicon",
     "metal"
   ],
-  "notes": "An installed game updated to 3.5 with Porsche.exe without copy protection; the CD's copy-protected executables are not supported. Playable, but picture and sound stutter even when the fps counter is high. 60 and 120 fps are experimental; Original is the tested mode. macOS 15 or newer, Apple Silicon."
+  "notes": "An installed game updated to 3.5 with Porsche.exe without copy protection; the CD's copy-protected executables are not supported. Playable; race start, sound, intro movies and gamepad fixed in 0.1.2. 60 and 120 fps are experimental; Original is the tested mode. macOS 15 or newer, Apple Silicon."
 }

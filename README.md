@@ -33,7 +33,7 @@ The PlayStation versions of these games are in a separate project:
 
 ## Status
 
-**Version 0.1.1** (2026-12-09, widescreen fixes for NFS SE and NFS III; 0.1.0 was the first public release; [Releases](https://github.com/sanyokkua/nfs-classics-pc-recompile/releases)).
+**Version 0.1.2** (2026-12-10, Porsche Unleashed fixes: race start, sound, intro movies, gamepad; 0.1.0 was the first public release; [Releases](https://github.com/sanyokkua/nfs-classics-pc-recompile/releases)).
 Tested on an M1 Pro with a controller and the keyboard. All five games are playable at the **Original** frame rate.
 
 | Game | Status |
@@ -42,7 +42,7 @@ Tested on an M1 Pro with a controller and the keyboard. All five games are playa
 | Need for Speed II SE | Fine |
 | Need for Speed III Hot Pursuit | Fine |
 | Need for Speed: High Stakes | Fine |
-| Need for Speed Porsche Unleashed | Playable. The race's motion is not fully even (a few of the game's steps a second are not shown) |
+| Need for Speed Porsche Unleashed | Playable (play-tested 2026-12-10). A few of the game's steps a second are not shown (measured), see Known issues |
 
 - **60 and 120 fps are experimental in every game.** Pacing can be uneven and pictures can be dropped. **Original** is the
   tested mode and the default in every game. The in-game labels say "(experimental)".
@@ -210,7 +210,8 @@ To remove a game, delete its app from Applications and its folder.
 - **NFS III in 16:9 and 16:10:** the in-car cockpit is stretched to the screen's width (1.2x at 16:10, 1.33x at 16:9);
   the top panels, mirror and standings stay in the 4:3 middle, and the start-light bar under the mirror sits a little to
   the left of it. Track shapes changing a short way ahead (pop-in) come from the game's View Distance at Far: Options >
-  Graphics > Advanced > View Distance Full keeps full detail.
+  Graphics > Advanced > View Distance Full keeps full detail. High Stakes also defaults to Far: View Distance Full there
+  keeps full detail too.
 - **Windowed pacing at 60 and 120 fps** (measured 2026-12-09 on an M1 Pro, 120 Hz screen, other work running on the Mac):
   the picture follows the game's clock, not the screen's refresh, so some pictures made are never shown. NFS III at 120
   makes about 120 a second and shows 82; at 60 it shows 58.5. NFS II SE at 120 shows 85 to 88. High Stakes "60" shows 75

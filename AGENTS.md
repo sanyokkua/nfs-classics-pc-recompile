@@ -5,7 +5,7 @@ x86 lifter turns the game's executable into C, a Win32 + 3Dfx Glide runtime repl
 MoltenVK, SDL3). The player supplies their own disc image or installed folder; the DMG holds no game code. Read
 [README.md](README.md) first, then the porting log of the game you touch (`docs/PORTING-nfsN.md`).
 
-## Games and status (0.1.1, 2026-12-09)
+## Games and status (0.1.2, 2026-12-10)
 
 | id | Game | Status |
 |---|---|---|
@@ -13,7 +13,7 @@ MoltenVK, SDL3). The player supplies their own disc image or installed folder; t
 | nfs2 | Need for Speed II SE | fine |
 | nfs3 | Need for Speed III Hot Pursuit | fine |
 | nfs4 | Need for Speed: High Stakes | fine |
-| nfs5 | Need for Speed Porsche Unleashed | playable; race motion not fully even (steps not shown) |
+| nfs5 | Need for Speed Porsche Unleashed | playable; play-tested fine 2026-12-10; a few steps a second not shown (measured) |
 
 60 and 120 fps are experimental in every game; Original is the tested mode. App names end in " (PC)".
 
