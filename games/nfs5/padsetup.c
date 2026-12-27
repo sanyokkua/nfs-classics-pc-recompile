@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Porsche Unleashed: a player's controls go to the pad once. The game binds its controls to the joystick only when the
  * player picks Options > Controllers > default controller Gamepad and then "reset defaults"; a player starts on the
  * keyboard. After a player's save is loaded (0x4de9b0; on the next front-end frame, when its controls are set), if the
@@ -8,9 +8,14 @@
  * writes the controls into the player's save only when it quits through its own exit (0x4deda0); a player switched in
  * a session closed otherwise still has the keyboard in the save and stays pending, so is switched again at the next
  * load. Once the game has saved a pending player, the line becomes "saved" and that player is never switched again:
- * Keyboard picked in Options stays. (A line with the name alone, from 0.1.1 dev builds, counts as pending.) */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+ * Keyboard picked in Options stays. (A line with the name alone, from 0.1.1 dev builds, counts as pending.)
+ *
+ * Details: a new player starts with what the game thinks the computer can draw (0x44e370 to 0x44e670: processor speed,
+ * memory, texture memory). The port answers as a fast computer. Up to 0.1.2 the answer was "slow", every detail at its
+ * lowest; a player whose save still holds exactly those values is raised once, in the same way (player/details_raised.txt),
+ * so a lower value picked afterwards stays. */
+#include "win32/win32.h"
+#include "host/host.h"
 #include "addr.h"
 
 #include <stdio.h>
@@ -69,11 +74,14 @@ static int accel_kind(X86 *c) {
     return in ? (int)rd32(in + 0x14) : -1;
 }
 
-static const char *marker_path(void) {
+/* the two things done once for a player, each with its own marker file */
+enum { PAD, DETAILS, MARKERS };
+static const char *marker_path(int what) {
+    static const char *const file[MARKERS] = { "pad_switched.txt", "details_raised.txt" };
     static char p[1024];
     const char *d = host_dir("player");
     if (!d) return NULL;
-    snprintf(p, sizeof p, "%s/pad_switched.txt", d);
+    snprintf(p, sizeof p, "%s/%s", d, file[what]);
     return p;
 }
 /* the marker file: up to 64 players, each with its state */
@@ -81,8 +89,8 @@ enum { NOT_SWITCHED, PENDING, SAVED };
 #define MAX_PLAYERS 64
 static char names[MAX_PLAYERS][64];
 static int states[MAX_PLAYERS], nplayers;
-static void read_markers(void) {
-    const char *p = marker_path();
+static void read_markers(int what) {
+    const char *p = marker_path(what);
     FILE *f = p ? fopen(p, "r") : NULL;
     nplayers = 0;
     if (!f) return;
@@ -97,30 +105,30 @@ static void read_markers(void) {
     }
     fclose(f);
 }
-static int write_markers(void) {
-    const char *p = marker_path();
+static int write_markers(int what) {
+    const char *p = marker_path(what);
     FILE *f = p ? fopen(p, "w") : NULL;
     if (!f) return 0;
     int ok = 1;
     for (int i = 0; i < nplayers; i++) ok &= fprintf(f, "%s %s\n", names[i], states[i] == SAVED ? "saved" : "pending") > 0;
     return fclose(f) == 0 && ok;
 }
-static int marker_state(const char *name) {
-    read_markers();
+static int marker_state(int what, const char *name) {
+    read_markers(what);
     for (int i = 0; i < nplayers; i++) if (strcmp(names[i], name) == 0) return states[i];
     return NOT_SWITCHED;
 }
 /* the save base name a pending marker has for a player name: the save routine gets the player's name ("KKK"), the load
  * its save's base name, the slot digit and the name ("1KKK") */
-static const char *pending_for_player(const char *player) {
-    read_markers();
+static const char *pending_for_player(int what, const char *player) {
+    read_markers(what);
     for (int i = 0; i < nplayers; i++)
         if (states[i] == PENDING && names[i][0] >= '0' && names[i][0] <= '9' && strcasecmp(names[i] + 1, player) == 0)
             return names[i];
     return NULL;
 }
-static int set_marker(const char *name, int state) {
-    read_markers();
+static int set_marker(int what, const char *name, int state) {
+    read_markers(what);
     int i = 0;
     while (i < nplayers && strcmp(names[i], name) != 0) i++;
     if (i == nplayers) {
@@ -128,7 +136,7 @@ static int set_marker(const char *name, int state) {
         snprintf(names[nplayers++], sizeof names[0], "%s", name);
     }
     states[i] = state;
-    return write_markers();
+    return write_markers(what);
 }
 
 static char pending[64];                  /* a player's save just loaded (game thread) */
@@ -141,6 +149,56 @@ void HOOK(A_LOAD_PLAYER)(X86 *c) {
     if ((c->r[EAX] & 0xff) == 1 && strcmp(name, S_DEFAULT) != 0) memcpy(pending, name, sizeof pending);
 }
 
+/* ---- the details: what the game picks for a fast computer with a 16-bit picture. The front end's variables point at these
+ * options, and a race reads them when it is set up (0x44ed10) */
+#define A_BEST_TEXTURES 0044e370
+#define A_BEST_SKY      0044e410
+#define A_BEST_EFFECTS  0044e480
+#define A_BEST_CARS     0044e5f0      /* car detail and car chrome */
+#define A_BEST_VIEW     0044e670
+static void answer(X86 *c, uint32_t v) { c->r[EAX] = v; pop32(c); }
+void HOOK(A_BEST_TEXTURES)(X86 *c) { answer(c, 2); }
+void HOOK(A_BEST_SKY)(X86 *c) { answer(c, 2); }
+void HOOK(A_BEST_EFFECTS)(X86 *c) { answer(c, 3); }
+void HOOK(A_BEST_CARS)(X86 *c) { answer(c, 2); }
+void HOOK(A_BEST_VIEW)(X86 *c) { answer(c, 3); }
+
+/* each detail's front-end variable (its name in the program), the "slow" answer and the fast one */
+static const struct { uint32_t name; int slow, fast; } details[] = {
+    { 0x5da088, 0, 2 },               /* "Graphics.CarChrome" */
+    { 0x5da074, 0, 2 },               /* "Graphics.CarDetail" */
+    { 0x5da060, 0, 3 },               /* "Graphics.SpecialFX" */
+    { 0x5da048, 0, 3 },               /* "Graphics.ViewDistance" */
+    { 0x5d9ff0, 0, 2 },               /* "Graphics.TextureDetail" */
+    { 0x5d9f74, 1, 2 },               /* "Graphics.SkyRendering" */
+};
+#define NDETAILS (sizeof details / sizeof details[0])
+#define T_NUMBER 0x5d74b8u            /* the type 0x4e56d0 casts these variables to */
+#define V_GET    0x28u                /* its virtual functions: the value; set the value (and the game's option with it) */
+#define V_SET    0x2cu
+static uint32_t method(X86 *c, uint32_t object, uint32_t slot, int n, const uint32_t *args) {
+    uint32_t ecx = c->r[ECX];
+    c->r[ECX] = object;
+    uint32_t r = call(c, rd32(rd32(object) + slot), n, args);
+    c->r[ECX] = ecx;
+    return r;
+}
+static void raise_details(X86 *c, const char *name) {
+    uint32_t v[NDETAILS];
+    for (size_t i = 0; i < NDETAILS; i++) {
+        uint32_t a[1] = { details[i].name }, b[5] = { call(c, F_VARIABLE, 1, a), 0, T_VARIABLE, T_NUMBER, 0 };
+        v[i] = b[0] ? call(c, F_CAST, 5, b) : 0;
+        if (!v[i] || (int)method(c, v[i], V_GET, 0, NULL) != details[i].slow) return;
+    }
+    int state = marker_state(DETAILS, name);
+    if (state == SAVED || (state != PENDING && !set_marker(DETAILS, name, PENDING))) return;
+    for (size_t i = 0; i < NDETAILS; i++) {
+        uint32_t a[1] = { (uint32_t)details[i].fast };
+        method(c, v[i], V_SET, 1, a);
+    }
+    x86_log("[details] player save %s: details raised from the lowest to the highest\n", name);
+}
+
 /* a front-end frame (simtest.c's frame hook, outside races; game thread) */
 void nfs5_pad_frame(X86 *c) {
     if (!pending[0]) return;
@@ -149,10 +207,11 @@ void nfs5_pad_frame(X86 *c) {
     char name[64];
     memcpy(name, pending, sizeof name);
     pending[0] = 0;
+    if (name[0]) raise_details(c, name);
     int dev = joystick_device(c);
-    int state = marker_state(name);
+    int state = marker_state(PAD, name);
     if (dev < 0 || kind != (int)BIND_KEY || !name[0] || state == SAVED) return;
-    if (state != PENDING && !set_marker(name, PENDING)) {
+    if (state != PENDING && !set_marker(PAD, name, PENDING)) {
         x86_log("[pad] %s: the port's player folder cannot be written; controls left\n", name);
         return;
     }
@@ -163,17 +222,20 @@ void nfs5_pad_frame(X86 *c) {
             accel_kind(c) == (int)BIND_KEY ? "still on the keyboard" : "on the pad");
 }
 
-/* the game wrote a player's save: a pending switch is now in it (or the player's own later choice) */
+/* the game wrote a player's save: a pending change is now in it (or the player's own later choice) */
 extern void ORIG(A_SAVE_PLAYER)(X86 *c);
 void HOOK(A_SAVE_PLAYER)(X86 *c) {
     char name[64];
     read_name(rd32(c->r[ESP] + 4), name, sizeof name);
     ORIG(A_SAVE_PLAYER)(c);
-    const char *save = (c->r[EAX] & 0xff) == 1 && name[0] ? pending_for_player(name) : NULL;
-    if (save) {
+    if ((c->r[EAX] & 0xff) != 1 || !name[0]) return;
+    for (int what = 0; what < MARKERS; what++) {
+        const char *save = pending_for_player(what, name);
+        if (!save) continue;
         char s[64];
         snprintf(s, sizeof s, "%s", save);
-        int ok = set_marker(s, SAVED);
-        x86_log("[pad] player %s saved by the game (%s): the pad switch is kept%s\n", name, s, ok ? "" : " (marker not written)");
+        int ok = set_marker(what, s, SAVED);
+        x86_log("[%s] player %s saved by the game (%s): the change is kept%s\n", what == PAD ? "pad" : "details", name, s,
+                ok ? "" : " (marker not written)");
     }
 }

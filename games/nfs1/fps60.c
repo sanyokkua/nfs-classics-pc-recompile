@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS SE (Windows): races at 60 or 120 pictures a second. The race simulation keeps its fixed step (33.3 a second: a
  * step every 3 ticks of the game's 100 Hz timer); the pictures in between show the cars and the camera between the last
  * two steps.
@@ -35,8 +35,8 @@
  * (statistics every 300 steps; 2: also every rejected picture), NFSPC_FPS60_SIMLOG=1 (the player's car every 100 steps,
  * in every mode; NFSPC_FPS60_SIMLOG_EVERY=n: every n), NFSPC_FPS60_SIMDUMP=1 (the whole record), NFSPC_FPS60_RAWDUMP=
  * step:prefix (the game's data and heap at 6 steps, raw), NFSPC_FPS60_NOCHECK=1 (no confidence check). */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -426,13 +426,12 @@ void nfs1_fps60_setup(void) {
     force = getenv("NFSPC_FPS60_FORCE") != 0;
     nocheck = getenv("NFSPC_FPS60_NOCHECK") != 0;
     trace = getenv("NFSPC_FPS60_TRACE") ? atoi(getenv("NFSPC_FPS60_TRACE")) : 0;
-    static const OverlayOption row = {
-        .page = "Graphics", .label = "Race frame rate",
-        .help = "60 and 120 fps are experimental: pacing can be uneven, Original is the tested mode. Races keep the game's 33 steps a second; 60 or 120 fps draws pictures in between with the cars and the "
-                "camera moved between the last two steps (one step, 30 ms, of extra delay). When a picture would not fit "
-                "in time, the race drops to the next lower rate for a second. Experimental: off by default.",
-        .where = "Races; menus and movies stay as they are.",
-        .choices = fps_choices, .n = 3, .def = 0, .key = "race_fps", .values = fps_values, .apply = apply_fps
+    static const OverlayRow row = {
+        .section = OV_GRAPHICS, .group = "Races", .label = "Frame Rate",
+        .what = "60 and 120 fps draw pictures between the race's 33 steps a second, with the cars and the camera moved between the last two.",
+        .see = "Smoother movement in races; menus and movies stay as they are.",
+        .risk = "Experimental: pacing can be uneven, and the picture is one step (30 ms) later. Original is the tested mode.",
+        .choices = fps_choices, .n = 3, .def = 0, .key = PC_VAR("RACE_FPS"), .values = fps_values, .apply = apply_fps
     };
-    host_add_option(&row);
+    host_add_row(&row);
 }

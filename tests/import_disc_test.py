@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """mac/import_disc.py with a made-up game: a folder whose game sits in a subfolder, the data an installed game leaves on
 its CD ("cd_data"), and that data taken from a disc image (an ISO made with hdiutil). Run: python3 tests/import_disc_test.py"""
 import contextlib

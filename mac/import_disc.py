@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Import the player's copy of one of the games in this repo: a disc image or an already installed game folder.
 
-    import_disc.py <image.iso|image.cue|image.bin|game folder> <player root> [--expect <game id>] [--progress <file>] [--stage]
+    import_disc.py <image.iso|image.cue|image.bin|game folder> <player root> [--data <folder>] [--expect <game id>] [--steps]
                    [--cd <disc image>]
 
 Finds which game it is (games/*/game.json: the main executable's name and the SHA-1s of the builds the lifter is known to
-work with), copies every file to <player root>/<game title>/game/ (the folder the game's own app reads), and prints
-"game=<id>" and "title=<title>" on stdout. The executable is checked after the copy; it is never changed.
+work with), copies every file to <player root>/<game title>/game/ (the folder the game's own app reads; --data names another), and
+prints "game=<id>" and "title=<title>" on stdout. The executable is checked after the copy; it is never changed.
 A game folder is the one with the executable, or a folder holding it up to two levels down (a copy kept as
 "NFS_5/Game Files"). An installed game leaves some data on its CD (game.json "cd_data": paths and what they are); what a
 folder lacks of it is printed as "missing=<what>, <what>". "--cd <disc image>" takes that data from the game's disc
-(checked to be the same game first: exit 6 when it is not, before anything is copied).
+(checked to be the same game first: exit 6 when it is not, before anything is copied). Without --cd, a disc image of the game that
+lies in the chosen folder is used for it.
 A disc image is an ISO 9660 data track (2048-byte sectors, or raw 2352/2336-byte ones; a .cue names its track file).
-Exit codes (installer/install.sh): 0 ok, 3 not a disc image or game folder this importer reads, 4 not one of these
+Exit codes: 0 ok, 3 not a disc image or game folder this importer reads, 4 not one of these
 games, 5 one of these games but a build that is not supported (another executable, or an unknown SHA-1), 6 the --cd image
 is not a disc of that game, 7 one of these games, but its only game program is a copy-protected one (game.json
 "protected_exes"), which the port cannot recompile. A disc given with --cd may be such a copy: it is only read for data.
-"--progress <file>" gets "N text" lines (N 3..30, the installer's progress file).
-"--stage" leaves the copy in <player root>/<game title>/game.new and prints "staged=<that folder>": the installed game
-folder stays as it is until the caller has built the game from the new copy and swaps it in.
+The files are copied into "<folder>.new", which takes the folder's place once everything is there and checked.
+"--steps": for the installer (installer/install_steps.sh): PROGRESS, LOG and ERROR lines on stdout.
 Standard library only: it runs on Apple's /usr/bin/python3.
 """
 import glob
@@ -256,22 +256,56 @@ def missing_cd_data(game, folder):
     return out
 
 
-def say(progress, n, text):
-    if progress:
-        with open(progress, "a") as f:
-            f.write("%d %s\n" % (n, text))
+def same_game_disc(path, game, known):
+    """(entries, iso) of a disc image of this game (any build: only its data is read), else (None, why)."""
+    try:
+        entries, top, iso = disc_files(path)
+        found, err = identify(top, known)
+    except Exception as e:
+        return None, str(e)
+    if err and err[0] == 7:                         # a copy-protected disc: its data is fine, its program is not used
+        err = None
+    if err or found["id"] != game["id"]:
+        return None, err[1] if err else found["title"]
+    return (entries, iso), None
+
+
+def image_inside(folder, game, known):
+    """A disc image of the game that lies in the folder the player chose, or one folder down: (path, (entries, iso)) or (None, None)."""
+    for d, dirs, names in os.walk(folder):
+        if d != folder:
+            dirs[:] = []
+        for n in sorted(names, key=lambda n: (not n.lower().endswith((".cue", ".iso")), n)):
+            if n.lower().endswith((".cue", ".iso", ".bin")):
+                cd, _ = same_game_disc(os.path.join(d, n), game, known)
+                if cd:
+                    return os.path.join(d, n), cd
+    return None, None
 
 
 def main(argv):
+    steps = "--steps" in argv
+
+    def refuse(code, text):
+        if steps:
+            print("ERROR " + "".join(c if c.isprintable() else " " for c in text[:1].upper() + text[1:]))
+        else:
+            print("import: " + text, file=sys.stderr)
+        return code
+
+    def progress(percent, text):
+        if steps:
+            print("PROGRESS %d %s" % (percent, text), flush=True)
+
     if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 2
     src, root = argv[1], argv[2]
     expect = argv[argv.index("--expect") + 1] if "--expect" in argv else None
-    progress = argv[argv.index("--progress") + 1] if "--progress" in argv else None
-    stage = "--stage" in argv
     cd_src = argv[argv.index("--cd") + 1] if "--cd" in argv else None
+    dest = argv[argv.index("--data") + 1] if "--data" in argv else None
     known = manifests()
+    chosen = src
     todo = []                                       # (relative path, copy function) in disc order
     if os.path.isdir(src):
         found = game_folder(src, known)
@@ -292,38 +326,34 @@ def main(argv):
         files = top
     else:
         if not os.path.isfile(src):
-            print("import: no such file: %s" % src, file=sys.stderr)
-            return 3
+            return refuse(3, "no such file: %s" % src)
         try:
             entries, files, iso = disc_files(src)
         except Exception as e:
-            print("import: not a disc image this importer reads (%s). Choose the .iso, or the .cue/.bin of a data track,"
-                  " or the game's folder." % e, file=sys.stderr)
-            return 3
+            return refuse(3, "not a disc image this importer reads (%s). Choose the .iso, or the .cue/.bin of a data track,"
+                             " or the game's folder." % e)
         for rel, lba, size in entries:
             todo.append((rel, size, (lambda lba=lba, size=size: lambda dst: iso.extract(lba, size, dst))()))
     game, err = identify(files, known)
     if err:
-        print("import: " + err[1], file=sys.stderr)
-        return err[0]
+        return refuse(*err)
     if expect and game["id"] != expect:
-        print("import: this is %s, not %s" % (game["title"], expect), file=sys.stderr)
-        return 4
+        return refuse(4, "this is %s, not %s" % (game["title"], expect))
     cd = None
     if cd_src:                                      # the disc for the data the folder lacks: the same game, any build
-        try:
-            entries, top, iso = disc_files(cd_src)
-            disc_game, err = identify(top, known)
-            if err and err[0] == 7:                 # a copy-protected disc: its data is fine, its program is not used
-                err = None
-        except Exception as e:
-            disc_game, err = None, (3, str(e))
-        if err or disc_game["id"] != game["id"]:
-            print("import: %s is not a disc of %s (%s)" % (cd_src, game["title"], err[1] if err else disc_game["title"]),
-                  file=sys.stderr)
-            return 6
-        cd = (entries, iso)
-    dest = os.path.join(root, game["title"], "game")
+        cd, why = same_game_disc(cd_src, game, known)
+        if not cd:
+            return refuse(6, "%s is not a disc of %s (%s)" % (cd_src, game["title"], why))
+    elif os.path.isdir(chosen) and missing_cd_data(game, src):
+        cd_src, cd = image_inside(chosen, game, known)
+    if cd and os.path.isdir(chosen):                # the image itself is not a file of the game
+        images = {os.path.realpath(cd_src), os.path.realpath(track_file(cd_src))}
+        todo = [t for t in todo if os.path.realpath(os.path.join(src, t[0])) not in images]
+    dest = dest or os.path.join(root, game["title"], "game")
+    if os.path.isdir(dest) and has_data(dest) and not game_variant.resolve(game, dest):
+        exes = [e["exe"] for e in game_variant.builds(game)]
+        if not any(game_variant.find_file(dest, e) for e in exes):      # never replace a folder that is not this game's
+            return refuse(1, "%s holds other files than %s. Move them away and try again" % (dest, game["title"]))
     tmp = dest + ".new"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
@@ -335,35 +365,45 @@ def main(argv):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             copy(dst)
             done += size
-            if done * 27 // total != last:
-                last = done * 27 // total
-                say(progress, 3 + last, "Copying the game's files (%d MB of %d MB)" % (done >> 20, total >> 20))
+            if done * 90 // total != last:
+                last = done * 90 // total
+                progress(last, "Copying the game's files (%d MB of %d MB)" % (done >> 20, total >> 20))
     except OSError as e:
         shutil.rmtree(tmp, ignore_errors=True)
-        print("import: copying failed: %s" % e, file=sys.stderr)
-        return 1
+        return refuse(1, "copying the game's files failed: %s" % e)
     # the executable after the copy, by its own spelling in the copy
     exe = next((os.path.join(tmp, n) for n in os.listdir(tmp) if n.upper() == game["exe"].upper()), None)
     if exe is None or sha1_of(exe) not in game["exe_sha1"]:
         shutil.rmtree(tmp, ignore_errors=True)
-        print("import: %s did not copy correctly" % game["exe"], file=sys.stderr)
-        return 1
+        return refuse(1, "%s did not copy correctly" % game["exe"])
     if exe != os.path.join(tmp, game["exe"]):
         os.rename(exe, os.path.join(tmp, game["exe"]))
     if cd:
-        say(progress, 30, "Copying the movies and music from the disc image")
+        progress(90, "Copying the movies and music from the disc image")
         try:
             print("import: %d MB from the disc image" % (fill_cd_data(game, tmp, cd) >> 20), file=sys.stderr)
         except OSError as e:
             shutil.rmtree(tmp, ignore_errors=True)
-            print("import: copying from the disc image failed: %s" % e, file=sys.stderr)
-            return 1
+            return refuse(1, "copying from the disc image failed: %s" % e)
     missing = missing_cd_data(game, tmp)
-    if stage:
-        print("staged=%s" % tmp)
-    else:
-        shutil.rmtree(dest, ignore_errors=True)
+    old = dest + ".old"
+    shutil.rmtree(old, ignore_errors=True)
+    try:
+        if os.path.isdir(dest):
+            os.rename(dest, old)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
         os.rename(tmp, dest)
+    except OSError as e:
+        if os.path.isdir(old) and not os.path.isdir(dest):
+            os.rename(old, dest)
+        shutil.rmtree(tmp, ignore_errors=True)
+        return refuse(1, "the game's folder could not be put in place: %s" % e)
+    shutil.rmtree(old, ignore_errors=True)
+    if steps:
+        if missing:
+            print("LOG This copy does not hold %s (they are on the game's disc). Put a disc image of the game into the folder and install"
+                  " again to add them." % " and ".join(missing))
+        return 0
     print("game=%s" % game["id"])
     print("title=%s" % game["title"])
     if game.get("variant"):

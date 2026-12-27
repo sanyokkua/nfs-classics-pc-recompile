@@ -1,4 +1,7 @@
 {
+  "id": "nfs2",
+  "bundle_id": "io.github.sanyokkua.nfs-classics-pc.nfs2",
+  "frameworks": ["libSDL3.0.dylib"],
   "title": "Need for Speed II SE (PC)",
   "edition": "Special Edition (PC CD-ROM, 1997): the 3Dfx build NFS2SEA.EXE",
   "exe": "NFS2SEA.EXE",
@@ -22,5 +25,7 @@
         "e7e03d8a945607fe825dff3a4571d91100ac3247"
       ]
     }
-  ]
+  ],
+  "copy": ["FEDATA", "GAMEDATA", "REDIST", "SETUP", "AUTORUN", "UTILITY", "INSTALL.NFS"],
+  "data_files": ["*.exe", "*.dll", "*.icd", "*.ico", "*.drv", "*.vxd", "*rec_[0-9]*.c", "*.qfs", "*.bnk", "*.can", "*.des", "*.qda", "*.ssf", "*.stf", "*.mus", "*.hrz", "*.fsh", "*.asf", "*.qal", "*.qas", "*.qpl", "*.qps", "*.dct", "*.asp", "*.trk", "*.aln", "*.pln", "*.psp", "*.lgt", "*.sal", "*.spd", "*.spe", "*.spl", "*.ffn", "*.viv"]
 }

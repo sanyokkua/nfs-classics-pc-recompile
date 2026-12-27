@@ -1,10 +1,10 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS2 SE: the picture size. The Glide layer draws every frame (menus, movies, races) at a multiple of 480 lines; the
  * game keeps its 640 x 480 coordinates. 16:10 and 16:9 widen the framebuffer (the 2D screens stay 4:3 in the middle). */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
-#include "../../runtime/glide/glide.h"
-#include "../../runtime/x86/x87.h"
+#include "win32/win32.h"
+#include "host/host.h"
+#include "glide/glide.h"
+#include "x87.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -83,17 +83,17 @@ void nfs2_render_setup(void) {
     if (s) scale = atoi(s) < 1 ? 1 : atoi(s) > 4 ? 4 : atoi(s);
     if (w) wide = atoi(w) == 1 || atoi(w) == 2 ? atoi(w) : 0;
     apply_size();
-    static const OverlayOption rows[] = {
-        { .page = "Graphics", .label = "Resolution",
-          .help = "The game is drawn at this multiple of 640 x 480 (3D, menus and movies); its own options stay as they are.",
-          .where = "Everywhere.", .choices = scale_choices, .n = 4, .def = 2, .key = "picture_scale",
-          .values = scale_values, .apply = apply_scale },
-        { .page = "Graphics", .label = "Aspect",
-          .help = "16:10 and 16:9 show more of the road to the sides (the same vertical view); menus and the dashboard stay "
-                  "4:3. Pick your screen's shape (16:10 for a MacBook) to fill it without bars or stretching.",
-          .where = "Races; menus and movies stay 4:3 in the middle.", .choices = wide_choices, .n = 3, .def = 2,
-          .key = "picture_aspect", .values = wide_values, .apply = apply_wide },
+    static const OverlayRow rows[] = {
+        { .section = OV_GRAPHICS, .group = "Picture", .label = "Resolution Scale",
+          .what = "The game is drawn at this multiple of 640 x 480: 3D, menus and movies.",
+          .see = "Sharper cars, track and texts everywhere.", .risk = "Costs graphics power.",
+          .choices = scale_choices, .n = 4, .def = 2, .key = PC_VAR("PICTURE_SCALE"), .values = scale_values, .apply = apply_scale },
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Aspect Ratio",
+          .what = "16:10 and 16:9 show more of the road to the sides at the same height. Pick your screen's shape (16:10 for a MacBook) to fill it.",
+          .see = "Races; menus and movies stay 4:3 in the middle.", .risk = "None; the dashboard keeps its shape.",
+          .choices = wide_choices, .n = 3, .def = 2, .key = PC_VAR("PICTURE_ASPECT"), .values = wide_values, .apply = apply_wide },
     };
-    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_option(&rows[i]);
-    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges (runtime/glide) */
+    host_add_row(&rows[0]);
+    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges: the group "Picture" too */
+    host_add_row(&rows[1]);
 }

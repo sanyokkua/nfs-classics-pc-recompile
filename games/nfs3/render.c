@@ -1,11 +1,11 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS3: the picture size. The Glide layer draws every frame (menus, movies, races) at a multiple of 480 lines; the
  * game (and VOODOO2A.DLL) keep their 640 x 480 coordinates. 16:9 and 16:10 widen the framebuffer (the 2D screens stay
  * 4:3 in the middle). */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
-#include "../../runtime/glide/glide.h"
-#include "../../runtime/x86/x87.h"
+#include "win32/win32.h"
+#include "host/host.h"
+#include "glide/glide.h"
+#include "x87.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -17,13 +17,13 @@ static void apply_size(void);
 
 /* The game's own Wide Screen option (Options > Graphics and the pause menu's Graphics; kept in the graphics settings
  * block 0x6fbb4c that config.dat saves, the menus edit a copy at 0x662ca0) is the picture's 16:9 switch: the overlay's
- * Aspect row reads and writes the same flag, so the two can never disagree. The game itself letterboxes the race to
+ * Aspect Ratio row reads and writes the same flag, so the two can never disagree. The game itself letterboxes the race to
  * 640 x 320 when it is on (0x4be5e0: view height = width / 2) and then skips the sky backdrop (0x489240), which left
  * the clear colour (light blue) at the sides of a 16:9 picture. Here the letterbox is replaced by the real 16:9 view
  * below: those two functions run with the flag read as 0. Split screen (0x6fd3b0 == 1) ignores the flag, as the game.
  * The flag stays 0 or 1 (the game's menus know no other value): 1 means "widened", and the width (16:9 or 16:10) is
  * the port's own choice, kept in wide_shape.ini in the save folder. So the game's Wide Screen On gives
- * back the shape last picked in the Aspect row, and Off is 4:3. */
+ * back the shape last picked in the Aspect Ratio row, and Off is 4:3. */
 enum { G_WIDE = 0x6fbc4c, G_WIDE_MENU = 0x662da0, G_SPLIT = 0x6fd3b0, G_CONFIG = 0x6fbb40 };
 static int wide_env = -1;           /* NFSPC_WIDE: the test hook forces the flag (2: on, at 16:10) */
 static int shape_1610;              /* the widened picture is 16:10 (else 16:9) */
@@ -76,7 +76,7 @@ void f_00448398(X86 *c) {
  * 640 x 480, 800 x 600, 1024 x 768, ...; the Modern Patch its own list) and the race opens Glide at the one picked: the
  * CD's race setup (0x4a3400) sets it through 0x4bef50, and the views (0x4be5e0) take its size (0x7cdae0). At any size
  * but 640 x 480 the 16:9 view below (made for the game's 640 x 480 units) was never applied, so a wide race showed a
- * 4:3 picture with the clear colour (light blue) at the sides (owner's play-test 2026-12-08: 1024 x 768 picked). The
+ * 4:3 picture with the clear colour (light blue) at the sides (play-test 2026-12-08: 1024 x 768 picked). The
  * port keeps the game at 640 x 480 and the Resolution row draws it larger, so only 640 x 480 modes enter the list
  * (0x448210, called once per mode by 0x4bed90): the row shows the one size, and a saved larger pick falls back to the
  * first entry (0x4482f0, 0x4483a0). */
@@ -242,7 +242,7 @@ static void shape_save(void) {
     fclose(f);
 }
 
-/* the Aspect row is the game's Wide Screen flag (no settings.ini key) and the widened shape: both menus show and change
+/* the Aspect Ratio row is the game's Wide Screen flag (no settings.ini key) and the widened shape: both menus show and change
  * the same flag */
 static int get_wide(void) { return rd32(G_WIDE) == 0 ? C_43 : shape_1610 ? C_1610 : C_169; }
 static void set_wide(int choice) {
@@ -274,19 +274,19 @@ void nfs3_render_setup(void) {
     shape_load();
     if (w) { wide_env = atoi(w) != 0; if (wide_env) shape_1610 = atoi(w) == 2; }
     apply_size();
-    static const OverlayOption rows[] = {
-        { .page = "Graphics", .label = "Resolution",
-          .help = "The game is drawn at this multiple of 640 x 480 (3D, menus and movies). The game's own Screen Size is "
-                  "fixed at 640 x 480 (a larger one there would undo the wide view); this row sets the real size.",
-          .where = "Everywhere.", .choices = scale_choices, .n = 4, .def = 2, .key = "picture_scale",
-          .values = scale_values, .apply = apply_scale },
-        { .page = "Graphics", .label = "Aspect",
-          .help = "The game's own Wide Screen option: 16:10 and 16:9 show more of the road to the sides (the same vertical "
-                  "view); menus, the dashboard and the mirror stay 4:3. Pick your screen's shape (16:10 for a MacBook) to "
-                  "fill it. The game's Wide Screen On gives back the shape picked here.",
-          .where = "Races; menus and movies stay 4:3 in the middle.", .choices = wide_choices, .n = 3, .def = C_169,
-          .get = get_wide, .set = set_wide },
-    };
-    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_option(&rows[i]);
-    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges (runtime/glide) */
+    static const OverlayRow resolution =
+        { .section = OV_GRAPHICS, .group = "Picture", .label = "Resolution Scale",
+          .what = "The game is drawn at this multiple of 640 x 480. Its own Screen Size stays at 640 x 480; this row sets the real size.",
+          .see = "Sharper races, menus and movies.", .risk = "Costs graphics power.",
+          .choices = scale_choices, .n = 4, .def = 2, .key = PC_VAR("PICTURE_SCALE"), .values = scale_values, .apply = apply_scale };
+    static const OverlayRow aspect =
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Aspect Ratio",
+          .what = "The game's own Wide Screen option. 16:10 and 16:9 show more of the road to the sides at the same height. Pick your "
+                  "screen's shape (16:10 for a MacBook) to fill it.",
+          .see = "Races; menus and movies stay 4:3 in the middle.",
+          .risk = "None; the mirror and texts keep their shape. The game's Wide Screen On gives back the shape picked here.",
+          .choices = wide_choices, .n = 3, .def = C_169, .get = get_wide, .set = set_wide };
+    host_add_row(&resolution);
+    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges */
+    host_add_row(&aspect);
 }

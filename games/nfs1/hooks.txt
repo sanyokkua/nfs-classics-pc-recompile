@@ -9,6 +9,8 @@
 0x0044a450   # scenery quad x test (-0x800..0x800 at 1x): the 1x margins around the big picture
 0x00459064   # the arrow over an opponent (fixed pixel size): drawn at 1x after the world
 0x0044cc74   # one race frame: presented once at its end (ddraw_frame_begin/end)
+0x004557f4   # a race frame reads the keys (Esc: pause): the Esc tap ends once it was read
+0x00464bd0   # the menus' key routine (which key is down: Esc, Enter, arrows): the same for their Esc and Enter
 # The horizon tables (0x43a028 builds them, 0x43a18c reads them) are static and sized for 640 x 480: column table
 # 0x4fbcf0 (w * 4 + 4 bytes) and row table 0x4fbb10 (480 bytes). Moved to 0x18000010 / 0x18010000 (guest memory below
 # the runtime's heaps, kept free for the game layer; 0x10000000.. are module handles) with room for 4096 columns and

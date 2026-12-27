@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Need for Speed II: Special Edition (PC, 1997): the 3D-card build NFS2SEA.EXE.
  *
  * install.win (the installer's output, read from the current directory at start; missing = "you must first install
@@ -6,16 +6,17 @@
  * the folder. The disc's template INSTALL.NFS gives music (GameData\Audio\pc) and movies (FeData\pc\movies) level 3,
  * read from the CD; an installed copy has 2 for both. The whole disc is in the game folder here (and the runtime
  * serves it as the CD too), so everything is written as installed. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
-#include "../../runtime/glide/glide.h"
+#include "win32/win32.h"
+#include "host/host.h"
+#include "game.h"
+#include "glide/glide.h"
+#include "glide_settings.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
-const char game_title[] = "Need for Speed II SE (PC)";
-const char game_exe[] = "NFS2SEA.EXE";
+const char game_title[] = "Need for Speed II SE (PC)", game_exe[] = "NFS2SEA.EXE", game_folder[] = "NFS";
 const char game_volume_label[] = "NFSIISE";
 
 static const char install_win[] =
@@ -60,20 +61,24 @@ static const uint8_t pad_controls[40] = {
     0x02, 0x02, 0x00, 0x00,  0x02, 0x03, 0x00, 0x00,  0x02, 0x00, 0x00, 0x00,  0x02, 0x08, 0x00, 0x00,
     0x02, 0x05, 0x00, 0x00,  0x02, 0x04, 0x00, 0x00 };
 
-/* the overlay's Controls page: the pad as pad_controls sets it on the first run, and the menu keys */
-static const char *const controls[][3] = {
-    { "Steering", "Left stick", "Steers by degrees (the game's joystick X axis)." },
-    { "Gas", "Right trigger (RT)", "Accelerates by how far the trigger is pressed." },
-    { "Brake", "Left trigger (LT)", "Brakes by how far the trigger is pressed." },
-    { "Handbrake", "A", "" },
-    { "Shift Up / Down", "RB  /  LB", "With manual shifting." },
-    { "Change View", "Y", "" },
-    { "Look Behind", "X", "" },
-    { "Horn", "Left stick press", "" },
-    { "Menu: Accept", "A  (Enter)", "Chooses in the game's menus, as the Enter key." },
-    { "Menu: Back", "B  /  Start  (Esc)", "Goes back in the game's menus and pauses a race, as the Esc key." },
-    { "Menu: Move", "D-pad  (arrow keys)", "Moves in the game's menus, as the arrow keys." },
-    { "Pad set-up", "First run with a pad", "The game's own Options > Controls > Setup changes the pad and the keys; it keeps them in its config.dat." },
+/* what each pad control does: the pad as pad_controls sets it on the first run, and the menu keys (host_pad_key below) */
+static const HostControl controls[] = {
+    { HOST_PAD_STICKS, "Steering", "Steers by degrees. The game's own Options > Controls > Setup changes what the pad and the keys do; "
+      "it keeps that in its config.dat. This layout is set on the first run with a pad." },
+    { HOST_PAD_RT, "Gas", "Accelerates by how far the trigger is pressed." },
+    { HOST_PAD_LT, "Brake", "Brakes by how far the trigger is pressed." },
+    { HOST_PAD_A, "Handbrake, accept in menus", "Also the Enter key, which chooses in the game's menus." },
+    { HOST_PAD_RB, "Shift up", "Gear up with manual shifting." },
+    { HOST_PAD_LB, "Shift down", "Gear down with manual shifting." },
+    { HOST_PAD_Y, "Change view", "The next camera in a race." },
+    { HOST_PAD_X, "Look behind", "Shows the road behind the car." },
+    { HOST_PAD_LSTICK, "Horn", "Press the left stick." },
+    { HOST_PAD_B, "Back, pause", "The Esc key: goes back in menus, pauses a race." },
+    { HOST_PAD_START, "Pause, back", "The Esc key as well." },
+    { HOST_PAD_UP, "Menu up", "The arrow key." },
+    { HOST_PAD_DOWN, "Menu down", "The arrow key." },
+    { HOST_PAD_LEFT, "Menu left", "The arrow key." },
+    { HOST_PAD_RIGHT, "Menu right", "The arrow key." },
 };
 
 extern void orig_f_00408720(X86 *c);
@@ -93,7 +98,7 @@ void f_00408720(X86 *c) {
 
 /* ---- the intro movie. The front end's first run (0x4081d2) plays titleav.dct through the movie player (0x422830, eax:
  * the file name, 0x4c62a0) between freeing and re-making the menu music's buffer (0x474700, 0x474e80), then shows the
- * title picture. The shared "Skip Intro Movies" row (kernel32.c: settings.ini skip_intro, NFSPC_SKIP_INTRO=1) On
+ * title picture. The shared "Skip Logo Movies" row On
  * returns from the player for that file only: the same as a player's Esc at its first picture. The car showcase movies
  * and the attract demos still play. The other build of NFS2SEA.EXE (game.json "variants", NFS2_NO_INTRO) never plays
  * the intro: no row there. Each movie's playing time is logged (the FMV check, PORTING-nfs2.md);
@@ -109,8 +114,7 @@ static void play_movie(X86 *c) {
             (unsigned long long)(host_frames() - f0));
 }
 void f_00422830(X86 *c) {
-    const char *skip = getenv("NFSPC_SKIP_INTRO");   /* the shared row keeps it current */
-    if (skip && atoi(skip) && c->r[EAX] == 0x4c62a0) {
+    if (win32_skip_intro() && c->r[EAX] == 0x4c62a0) {
         x86_log("[nfs2] intro movie skipped\n");
         c->r[ESP] += 4;                               /* the return address, as the player's ret pops it */
         return;
@@ -133,12 +137,11 @@ void f_00422830(X86 *c) {
     play_movie(c);
 }
 void nfs2_render_setup(void);   /* render.c */
-void nfs2_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
 void nfs2_switches_setup(void); /* switches.c: the game's F-keys as overlay rows */
 
 void game_setup(void) {
+    glide_settings = SETTINGS, glide_settings_count = sizeof SETTINGS / sizeof *SETTINGS;
     nfs2_render_setup();
-    nfs2_fps60_setup();
     nfs2_switches_setup();
     glide_pace = 1;             /* menus and the pause at most 60 a second, as on a Voodoo (simtest.c: off in races) */
     if (win32_load_module("EACSND.DLL", 0x10800000u, x86_functions_eacsnd, x86_function_count_eacsnd))
@@ -154,9 +157,9 @@ void game_setup(void) {
     host_pad_key(HOST_PAD_DOWN, 0x28);
     host_pad_key(HOST_PAD_LEFT, 0x25);
     host_pad_key(HOST_PAD_RIGHT, 0x27);
-    host_controls_info(controls, (int)(sizeof controls / sizeof controls[0]));
+    host_controls(controls, (int)(sizeof controls / sizeof controls[0]));
 #ifndef NFS2_NO_INTRO
-    static const char *const intro[] = { "titleav.dct", NULL };
-    win32_skip_intro_movies(intro);
+    static const char *const none[] = { NULL };     /* with the file missing the game stops ("MOVIE FILE NOT FOUND"): the hook on the player skips it */
+    win32_skip_intro_movies(none);
 #endif
 }

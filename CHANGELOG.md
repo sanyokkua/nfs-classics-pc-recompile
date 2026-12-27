@@ -1,11 +1,55 @@
 # Changelog
 
-Short and honest, for players: what changed that they can see, in plain words. "Updated runtime" when nothing visible
-changed. Installed an earlier version? Say so: "open the new installer and choose Rebuild; your saves and settings stay."
+What changed in each version, newest first. Installed an earlier version? Open the new installer and choose **Rebuild**; your saves and settings stay.
 
-## 0.1.2 — 2026-12-10
+## 0.2.0 (2026-12-27)
 
-Porsche Unleashed fixes, play-tested by the owner on 2026-12-10. Installed 0.1.1? Open the new installer and choose
+All five games have a new renderer, a new settings menu and a new installer. The update also fixes wrong or missing graphics in II SE, High Stakes and Porsche Unleashed, and pausing in The Need for Speed SE is more reliable. The **Frame Rate** setting is removed in II SE, III, High Stakes and Porsche Unleashed.
+
+### All games
+
+- **Graphics.** Changed: the games draw with Metal. Vulkan and MoltenVK are removed.
+- **Settings.** New: a new settings menu. Your settings from 0.1.x are taken over.
+- **Settings.** New: **Warmth**, **Mute in Background**, **Stick Dead Zone** and **Trigger Dead Zone**.
+- **Settings.** Improved: **Show FPS** also shows the slowest picture of each second, in milliseconds. **FPS Corner** and **FPS Size** place the numbers.
+- **Settings.** Changed: **Color Style** is now **Picture Look**, and **Resolution** is **Resolution Scale**.
+- **Installer.** New: a new installer. It can take missing movies and music from a disc image inside the folder you choose.
+- **Technical.** Changed: the translator, the Windows layer, the settings menu and the installer come from the porting kit's shared code.
+- **Technical.** Changed: the project is now under the MIT license. Versions 0.1.0 to 0.1.2 stay under GPL-3.0-or-later.
+
+### The Need for Speed SE
+
+- **Controls.** Improved: far fewer presses of Esc, B and Start are lost when you pause a race or leave the pause menu.
+
+### Need for Speed II SE
+
+- **Graphics.** Fixed: texts of the pause menu and tire smoke were missing with **Cut-out Edges** on **Smooth**.
+- **Settings.** Removed: **Frame Rate** with 60 and 120 fps. The game already draws more than 60 pictures a second by itself.
+
+### Need for Speed III: Hot Pursuit
+
+- **Settings.** Removed: **Frame Rate** with 60 and 120 fps. The game already draws more than 60 pictures a second by itself.
+
+### Need for Speed: High Stakes
+
+- **Graphics.** Fixed: new players got the lowest graphics details. They now get high details. Low settings from 0.1.x that you never changed are raised once.
+- **Graphics.** Fixed: the tint of car windows was missing with **Cut-out Edges** on **Smooth**.
+- **Performance.** Improved: the game draws faster at 4x.
+- **Settings.** Removed: **Frame Rate** with 60 and 120 fps. The game already draws more than 60 pictures a second by itself; the cars and the camera move 32 times a second, as in the original.
+
+### Need for Speed: Porsche Unleashed
+
+- **Graphics.** Fixed: new players got the lowest graphics details. They now get high details. Low settings from 0.1.x that you never changed are raised once.
+- **Performance.** Improved: the game draws faster at 4x.
+- **Settings.** Removed: **Frame Rate** with 60 and 120 fps. The game already draws more than 60 pictures a second by itself.
+
+### Before you update
+
+- **Frame Rate** is gone in II SE, III, High Stakes and Porsche Unleashed. A saved 60 or 120 fps is ignored.
+
+## 0.1.2 (2026-12-10)
+
+Porsche Unleashed fixes. Installed 0.1.1? Open the new installer and choose
 Rebuild; your saves and settings stay.
 
 - **Porsche Unleashed, race start:** races start again at 1600 x 1200 and other screen sizes wider than 1024 (the app
@@ -24,7 +68,7 @@ Rebuild; your saves and settings stay.
 - **High Stakes tip:** like NFS III, its View Distance defaults to Far; Options > Graphics > View Distance Full keeps
   full detail further ahead.
 
-## 0.1.1 — 2026-12-09
+## 0.1.1 (2026-12-09)
 
 - NFS SE, Race aspect 16:9 and 16:10:
   - the start lights are 5 equal boxes over the whole width (before: 6 boxes of uneven width, cut at the right);
@@ -42,7 +86,7 @@ Rebuild; your saves and settings stay.
   away. Pick Full to keep full detail up to the drawing distance (the Modern Patch's default). Not made the default:
   its cost could not be measured cleanly yet.
 
-## 0.1.0 — 2026-12-09
+## 0.1.0 (2026-12-09)
 
 First public release. All five games (The Need for Speed SE, Need for Speed II SE, Need for Speed III Hot Pursuit, Need
 for Speed: High Stakes, Need for Speed Porsche Unleashed) are playable at the Original frame rate, built on your Mac from
@@ -50,15 +94,13 @@ your own copy. Everything listed under "Development builds" below was part of th
 
 - 60 and 120 fps are experimental in every game (pacing can be uneven, pictures can be dropped); Original is the tested
   mode. The in-game labels say "(experimental)".
-- Copy-protected executables are not supported: the original High Stakes and Porsche Unleashed CD executables
-  (`NFSHS.ICD`, `PORSCHE.ICD`) can't be recompiled, and the installer refuses a copy that has only those. High Stakes is
-  built from VEG's Modern Patch (`nfs4.exe`), Porsche Unleashed from the 3.5 `Porsche.exe` without copy protection;
-  unpacked copies, or copies updated with a patch whose executable has no copy protection, should work. The Porsche
+- The installer takes only the versions it lists and refuses others. High Stakes is
+  built from VEG's Modern Patch (`nfs4.exe`), Porsche Unleashed from the 3.5 `Porsche.exe`. The Porsche
   Unleashed disc image can still add the movies, music and Chronicle pictures to an installed game.
-- Known: NFS SE hung once in a play-test and draws the steering wheel wrong in some cars (probably the Lamborghini Diablo
+- Known: NFS SE hung once and draws the steering wheel wrong in some cars (probably the Lamborghini Diablo
   and the Dodge Viper). Porsche Unleashed stutters (picture and sound). See "Known issues" in the README.
 
-## Development builds (2026-12-06 to 2026-12-09, not released)
+### Before 0.1.0: development builds (2026-12-06 to 2026-12-09)
 
 - **Every game's name now ends in "(PC)"** (2026-12-09), for example "Need for Speed Porsche Unleashed (PC)": the
   app, its window and its folder in `~/Library/Application Support/`. The PS1 ports of the same games get their own
@@ -66,8 +108,8 @@ your own copy. Everything listed under "Development builds" below was part of th
   earlier version? Open the new installer and install the game again: on its first start the new app copies
   save/ and player/ (settings) from the old folder when that folder holds this PC game. The old app and folder
   stay until you delete them.
-- Need for Speed: Porsche Unleashed (PC, 2000) added (2026-12-09): from an installed game with EA's 3.5 patch (the
-  `Porsche.exe` without copy protection). Resolution 1-4x, 16:9 and 16:10 races (more road to the sides, the dashboard stays 4:3), the effects
+- Need for Speed: Porsche Unleashed (PC, 2000) added (2026-12-09): from an installed game with EA's 3.5 patch (its
+  `Porsche.exe`). Resolution 1-4x, 16:9 and 16:10 races (more road to the sides, the dashboard stays 4:3), the effects
   and the settings menu, a controller once Gamepad is picked in the game's Options > Controllers (RT gas, LT brake).
   The menus are worked with the mouse. Race frame rate 60/120 as a test feature, off by default (the cars and the
   camera drawn between the game's 32 steps a second; the pause menu works at every rate).
@@ -75,8 +117,7 @@ your own copy. Everything listed under "Development builds" below was part of th
   An installed game leaves its movies, music and Porsche Chronicle pictures on the CD; the installer now says which are
   missing and asks for the disc image too, and takes only those files from it. Without the disc the game plays: no
   intro movies, no music, empty Chronicle pictures.
-- Porsche Unleashed (PC, 2026-12-09): any other `Porsche.exe` is refused with a message. (The copy-protected builds the
-  test builds also took are removed from the public release.) The car simulation is the same from run to run: a bit-exact test passed 5 of 5 pairs of scripted
+- Porsche Unleashed (PC, 2026-12-09): any other `Porsche.exe` is refused with a message. The car simulation is the same from run to run: a bit-exact test passed 5 of 5 pairs of scripted
   races (a test for the port's makers, nothing to see in the game).
 - The DMG's read-me lists Porsche Unleashed, so all five games (2026-12-09).
 - High Stakes: in 16:9 and 16:10 the menus and movies are whole again (their right part was black).
@@ -88,8 +129,7 @@ your own copy. Everything listed under "Development builds" below was part of th
   settings menu, a controller from the first run.
 - Need for Speed: High Stakes (PC, 1999) added to the same installer (2026-12-08): resolution 1-4x drawn on the GPU, the game's own Wide Screen option
   gives 16:9 races (no letterbox, more road to the sides), the effects and the settings menu, a controller from the
-  first run (RT gas, LT brake). From a game folder with VEG's Modern Patch (`nfs4.exe`); the CD's copy-protected
-  executable the test builds also took is removed from the public release.
+  first run (RT gas, LT brake). From a game folder with VEG's Modern Patch (`nfs4.exe`).
 - Need for Speed II SE also from a game folder with another known build of `nfs2sea.exe` (no intro movie), and Need for Speed III
   from a game folder with VEG's Modern Patch (`nfs3.exe`): the same port, at 640 x 480 drawn at 1-4x, with the patch's
   top detail (sky and clouds). The patch's own resolution menu has no effect. If the installer refuses a copy, its

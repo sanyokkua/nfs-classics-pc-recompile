@@ -1,96 +1,88 @@
-/*
- * overlay.h -- the in-game overlay: a settings menu drawn over the game with Dear ImGui, the same for every port.
- * Extracted from github.com/sanyokkua/nfsu2-xbox-port (Metal) and github.com/sanyokkua/nfs-hp2-ps2-port (Vulkan)
- * (GPL-3.0-or-later). Modelled on SpeedBreaker's settings menu (project(u), GPL-3.0-or-later): pages, one row per
- * option, a controller first, Quit Game in the footer.
- *
- * Two renderer backends share this API; use ONE of them in a port:
- *   - core-vulkan/ (overlay_core.cpp + overlay_vk.cpp): SDL3 + Vulkan (MoltenVK). The one this port builds.
- *     Uses overlay_input_blocked() and the host functions overlay_host_fullscreen/overlay_host_quit.
- *   - metal/overlay.mm: SDL2 (or sdl2-compat) + Metal, from the Xbox stack. Not built in this port; kept as the kit's
- *     copy. It uses the Xbox runtime's own hooks (see the externs at its top) instead of the host functions below.
- *
- *   - Open/close: F1, Back + Start on a controller, Cmd+, (the key). Esc or B closes it too.
- *   - While it is open it owns the keyboard and the controllers: the game reads a neutral pad until every button is
- *     up again.
- *   - Threads: SDL events arrive on the main thread (overlay_event, queued); the menu is laid out and drawn where the
- *     game presents its frame (the render thread). Things only the main thread may do (full screen, quit, opening a
- *     folder) are requested from the menu (overlay_request) and run by overlay_main_tick.
- *   - Which rows exist is the game's table (overlay_options.h), so each game shows only its own settings, and marks
- *     those that apply at the next start.
- */
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The porting kit authors
+//
+// overlay.h: the host API of the settings overlay (spec: docs/settings-overlay.md, section 4). C, no SDL include.
 #ifndef OVERLAY_H
 #define OVERLAY_H
 
-/* Vulkan backend: SDL3. Metal backend: SDL2 (the Xbox stack's runtime; sdl2-compat works), built with OVERLAY_USE_SDL2. */
-#ifdef OVERLAY_USE_SDL2
-#  include <SDL.h>
-#else
-#  include <SDL3/SDL.h>
-#endif
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Main thread, before the window exists: settings.ini (the working directory) read, and every option's value applied
- * (environment defaults for the game's start-up, live state for the rest). */
-void overlay_settings_load(void);
+union SDL_Event;                 /* SDL2 and SDL3 both declare it as "union SDL_Event" */
+struct SDL_Window;
 
-/* Main thread, once the window exists. */
-void overlay_init(SDL_Window *window);
+/* ---- the host calls ---- */
+void overlay_settings_load(void);                   /* before the window and the runtime: reads settings.ini, applies */
+void overlay_init(struct SDL_Window *window);       /* after the window exists */
+int  overlay_sdl_event(const union SDL_Event *e);   /* each SDL event first; 1 = used, do not pass it on. Key-ups never. */
+void overlay_main_tick(void);                       /* each main-loop pass: polls pads, runs main-thread requests */
+void overlay_drain_game_jobs(void);                 /* game thread, at its frame boundary: runs queued game jobs */
 
-/* Main thread, every SDL event before anyone else sees it. 1: the overlay took it (the game must not see it). */
-int overlay_event(const SDL_Event *e);
+/* ---- the host reads ---- */
+int  overlay_input_blocked(void);                   /* 1: the game reads a neutral pad and no keys */
 
-/* Main thread, every turn of the event loop: runs what the menu asked for. */
-void overlay_main_tick(void);
+/* ---- the game calls (any thread) ---- */
+void overlay_note(const char *text, int milliseconds);   /* one short line near the bottom while the menu is closed (Metal only); null takes it away */
 
-/* Any thread. */
-int overlay_is_open(void);
-void overlay_toggle(void);
+/* ---- rows call (any thread) ---- */
+void overlay_post_game_job(void (*fn)(void *), void *arg);   /* run fn on the game thread at the next overlay_drain_game_jobs */
+enum { OVERLAY_REQ_FULLSCREEN_ON = 1, OVERLAY_REQ_FULLSCREEN_OFF, OVERLAY_REQ_QUIT, OVERLAY_REQ_OPEN_FOLDER };
+void overlay_request(int what, const char *arg);    /* a main-thread request; run by overlay_main_tick. arg: the folder */
 
-/* ---- Vulkan backend (core-vulkan/) ---- */
+/* ---- the host provides (the core has weak defaults for pause, open_folder, display_pixels and cursor) ---- */
+void overlay_host_pause(int paused);                /* 1 on open, 0 on close. The default does nothing and About says so */
+void overlay_host_quit(void);                       /* Exit Game: the app's normal quit path */
+void overlay_host_fullscreen(int on);               /* main thread */
+void overlay_host_open_folder(const char *path);    /* main thread; default: runs "open" on it */
+/* The native pixels of the display the game window is on (the panel's own pixels, not the "looks like" points), for
+ * the Resolution Scale help. Any thread; keep it cheap (cache it, refresh on a display change). 1 = filled;
+ * the default returns 0 (unknown: the help marks no step as best). */
+int  overlay_host_display_pixels(int *width, int *height);
+/* The mouse pointer, main thread: 0 when it goes over the game (at the first tick, when the menu closes, and again after
+ * the window gains focus or changes size), 1 when the menu opens. The SDL adapter has already called SDL_ShowCursor;
+ * on macOS that hides the pointer only once the mouse moves, so the host hides it now ([NSCursor
+ * setHiddenUntilMouseMoves:]). Default: nothing. */
+void overlay_host_cursor(int shown);
 
-/* Any thread: 1 while the game must read a neutral pad and keyboard (open, and after closing until every key and
- * button is up). */
-int overlay_input_blocked(void);
+/* ---- backends: build one ---- */
+void overlay_present_metal(void *command_buffer, void *texture);   /* id<MTLCommandBuffer>, id<MTLTexture> */
+/* Optional, once before play: makes the menu's font and pipeline, so that its first opening compiles nothing. id<MTLCommandQueue>, MTLPixelFormat */
+void overlay_warm_metal(void *command_queue, unsigned long pixel_format);
 
-/* The host's part (defined by the host, called by overlay_main_tick on the main thread): the window to full screen
- * or back, and Quit Game, which leaves the way closing the window does. */
-void overlay_host_fullscreen(int on);
-void overlay_host_quit(void);
-
-/* The Vulkan present: only where <vulkan/vulkan.h> came first (the renderer), so the host needs no Vulkan headers. */
-#ifdef VK_VERSION_1_0
+#ifdef VK_VERSION_1_0                                /* only where <vulkan/vulkan.h> came first */
 typedef struct OverlayVulkan {
-    PFN_vkGetInstanceProcAddr get_instance_proc_addr;
-    VkInstance instance;
-    VkPhysicalDevice physical_device;
-    VkDevice device;
-    uint32_t queue_family;
-    VkQueue queue;                  /* the renderer's; the overlay uses it on the render thread only */
+  PFN_vkGetInstanceProcAddr get_instance_proc_addr;
+  VkInstance instance; VkPhysicalDevice physical_device; VkDevice device;
+  uint32_t queue_family; VkQueue queue;              /* the renderer's; used on the render thread only */
 } OverlayVulkan;
-
-/* Render thread, after the game's frame is in the swapchain image, before it is presented: draws the menu when it is
- * open (nothing at all when closed). The image is in TRANSFER_DST_OPTIMAL before and after. It needs the image made
- * with COLOR_ATTACHMENT usage (and TRANSFER_SRC for NFSPC_OVERLAY_SHOT); usage says which the swapchain has. */
+/* Render thread, after the game frame is in `image`, before present. `layout` is the layout the image is in and is left in.
+ * `usage` is the swapchain's usage (COLOR_ATTACHMENT needed; TRANSFER_SRC for shots). */
 void overlay_present_vulkan(const OverlayVulkan *vk, VkCommandBuffer cmd, VkImage image, VkFormat format,
-                            uint32_t width, uint32_t height, VkImageUsageFlags usage);
-
-/* Render thread, with the device idle, before the swapchain is destroyed or made again: the overlay lets go of its
- * views of the swapchain's images. */
-void overlay_vulkan_swapchain_gone(void);
+                            uint32_t width, uint32_t height, VkImageUsageFlags usage, VkImageLayout layout);
 #endif
-
-/* ---- Metal backend (metal/overlay.mm) ---- */
-
-/* Render thread, after the game's frame is in the drawable, before it is presented: draws the menu when it is open.
- * (id<MTLCommandBuffer>, id<MTLTexture>) as void *, for a C renderer. */
-void overlay_present_metal(void *command_buffer, void *texture);
+void overlay_vulkan_swapchain_gone(void);            /* device idle, before the swapchain is destroyed or remade */
 
 #ifdef __cplusplus
 }
+/* C++ hosts: the mapping and the values the game reads */
+#include "input/input_map.h"
+ov::InputMap *overlay_input_map(void);                 /* dead_zone, key bindings */
+void overlay_set_dead_zone(float zone);               /* 0..1 of the stick travel; takes the input lock */
+void overlay_set_trigger_zone(float zone);            /* 0 to below 1 of a trigger's way; takes the input lock */
+void overlay_set_stick_range(int on);                /* InputMap::stick_range: stretch by the learned travel; input lock */
+int overlay_input_read(ov::ConsoleValue *out);         /* any thread: fills one value per console control; returns the count.
+                                                          Does not consume anything: the input test and tests use it. */
+void overlay_set_keys_mode(int mode);                  /* ov::KeysMode: 0 off, 1 only without a pad, 2 a pad port of its own, 3 together with the first pad */
+void overlay_set_latch(int enabled, int min_reads);   /* the press latch (default on, 2 reads); takes the input lock */
+/* The game's own read, on its thread, once per report of that port. port 0 is the active pad, 1.. the other pads, and the
+ * keyboard the last port when the keys mode gives it one (KEYS_WITH_PAD: part of port 0). It also consumes the press latch. Returns the number of controls,
+ * or -1 when no pad is on that port. A blocked read (the menu has the input) is neutral and clears the latch. */
+int overlay_input_read_game(int port, ov::ConsoleValue *out);
+int overlay_input_ports(void);                         /* how many ports have a pad now (does not consume) */
+void overlay_rumble(int port, uint16_t low, uint16_t high);   /* any thread: the game's motor speeds; overlay_main_tick plays them */
 #endif
 
 #endif

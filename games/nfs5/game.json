@@ -1,4 +1,7 @@
 {
+  "id": "nfs5",
+  "bundle_id": "io.github.sanyokkua.nfs-classics-pc.nfs5",
+  "frameworks": ["libSDL3.0.dylib"],
   "title": "Need for Speed Porsche Unleashed (PC)",
   "edition": "PC CD-ROM (2000) with EA's last official patch (3.5): Porsche.exe without copy protection, with the 3Dfx renderer Drivers\\voodoo2z.dll",
   "exe": "Porsche.exe",
@@ -21,5 +24,7 @@
   ],
   "protected_exes": {
     "PORSCHE.ICD": ["aa6508d77fe82a98378196a3b24e901e563ba491", "b969ced74f7a4638848eb01a22729e9c870762cd"]
-  }
+  },
+  "copy": ["FEData", "GameData", "Drivers", "DirectX", "AutoRun", "setup"],
+  "data_files": ["*.exe", "*.dll", "*.icd", "*.ico", "*.drv", "*.vxd", "*rec_[0-9]*.c", "*.fsh", "*.lay", "*.sim", "*.spl", "*.ctr", "*.scn", "*.crp", "*.viv", "*.tpg", "*.lsp", "*.scc", "*.clr", "*.ais", "*.ffn", "*.rho", "*.dtx", "*.edg", "*.env", "*.jnc", "*.mad", "*.cop", "*.bnk", "*.cab", "*.hdr"]
 }

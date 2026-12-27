@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The app icon from the game's own .ico on the player's disc (no game art ships in this repo or the DMG).
 
     ico_icon.py <file.ico> <iconset dir>

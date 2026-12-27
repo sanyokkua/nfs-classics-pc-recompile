@@ -1,8 +1,11 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Need for Speed III: Hot Pursuit (PC, 1998): NFS3.EXE with the 3Dfx Voodoo 2 renderer VOODOO2A.DLL (EA's THRASH
- * interface over Glide 2.x, drawn by runtime/glide) and the sound driver EACSND.DLL, both lifted as modules. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+ * interface over Glide 2.x, drawn by the kit's glide layer) and the sound driver EACSND.DLL, both lifted as modules. */
+#include "win32/win32.h"
+#include "game.h"
+#include "host/host.h"
+#include "glide/glide.h"
+#include "glide_settings.h"
 
 #include <string.h>
 #include <sys/stat.h>
@@ -20,6 +23,7 @@ const char game_exe[] = "NFS3.EXE";
 #define EACSND_FILE "EACSND.DLL"
 #define VOODOO2A_FILE "VOODOO2A.DLL"
 #endif
+const char game_folder[] = "NFS";       /* as 0.1.x, whatever the game */
 const char game_volume_label[] = "NFS3";
 
 /* install.win (the installer's output, read from the current directory at start, 0x4a6e10; up to 40 lines of 128
@@ -69,21 +73,25 @@ static const uint32_t pad_controls[13] = {
     0x00000602, 0x00000902, 0x4c002604,   /* reset Back, spike strip right stick press, headlights the L key */
 };
 
-static const char *const controls[][3] = {
-    { "Steering", "Left stick", "" },
-    { "Gas", "Right trigger (RT)", "Accelerates by how far the trigger is pressed." },
-    { "Brake", "Left trigger (LT)", "Brakes by how far the trigger is pressed." },
-    { "Handbrake", "A", "" },
-    { "Shift Up / Down", "RB  /  LB", "With manual shifting." },
-    { "Camera", "Y", "" },
-    { "Look Behind", "X", "" },
-    { "Horn", "Left stick press", "" },
-    { "Reset Car", "Back", "" },
-    { "Spike Strip", "Right stick press", "When driving a police car." },
-    { "Menu: Accept", "A  (Enter)", "Chooses in the game's menus, as the Enter key." },
-    { "Menu: Back", "B  /  Start  (Esc)", "Goes back in the game's menus and pauses a race, as the Esc key." },
-    { "Menu: Move", "D-pad  (arrow keys)", "Moves in the game's menus, as the arrow keys." },
-    { "Pad set-up", "First run with a pad", "The game's own Options > Controls changes the pad and the keys; it keeps them in its config.dat." },
+/* what each pad control does (pad_controls above and the host_pad_key calls below) */
+static const HostControl controls[] = {
+    { HOST_PAD_STICKS, "Steering", "Steers by degrees. The game's own Options > Controls changes the pad and the keys; it keeps them in its config.dat." },
+    { HOST_PAD_RT, "Gas", "Accelerates by how far the trigger is pressed." },
+    { HOST_PAD_LT, "Brake", "Brakes by how far the trigger is pressed." },
+    { HOST_PAD_A, "Handbrake, accept in menus", "In menus the Enter key." },
+    { HOST_PAD_RB, "Shift up", "Gear up with manual shifting." },
+    { HOST_PAD_LB, "Shift down", "Gear down with manual shifting." },
+    { HOST_PAD_Y, "Camera", "Changes the view." },
+    { HOST_PAD_X, "Look behind", "Held: the view to the back." },
+    { HOST_PAD_LSTICK, "Horn", "Sounds the horn." },
+    { HOST_PAD_BACK, "Reset car", "Puts the car back on the road." },
+    { HOST_PAD_RSTICK, "Spike strip", "When driving a police car." },
+    { HOST_PAD_B, "Back, pause", "The Esc key: goes back in menus, pauses a race." },
+    { HOST_PAD_START, "Pause, back", "The Esc key as well." },
+    { HOST_PAD_UP, "Menu up", "The arrow key." },
+    { HOST_PAD_DOWN, "Menu down", "The arrow key." },
+    { HOST_PAD_LEFT, "Menu left", "The arrow key." },
+    { HOST_PAD_RIGHT, "Menu right", "The arrow key." },
 };
 
 extern void orig_f_004904f0(X86 *c);
@@ -99,12 +107,11 @@ extern const struct x86_fn_entry x86_functions_eacsnd[], x86_functions_voodoo2[]
 extern const unsigned x86_function_count_eacsnd, x86_function_count_voodoo2;
 
 void nfs3_render_setup(void);   /* render.c */
-void nfs3_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
 void nfs3_loading_setup(void);  /* loading.c: Fast loading */
 
 void game_setup(void) {
+    glide_settings = SETTINGS, glide_settings_count = sizeof SETTINGS / sizeof *SETTINGS;
     nfs3_render_setup();
-    nfs3_fps60_setup();
     nfs3_loading_setup();
     static const char *const intro[] = { "TITLEAV.MAD", NULL }; win32_skip_intro_movies(intro);
     if (win32_load_module(EACSND_FILE, 0x10800000u, x86_functions_eacsnd, x86_function_count_eacsnd))
@@ -124,5 +131,5 @@ void game_setup(void) {
     host_pad_key(HOST_PAD_DOWN, 0x28);
     host_pad_key(HOST_PAD_LEFT, 0x25);
     host_pad_key(HOST_PAD_RIGHT, 0x27);
-    host_controls_info(controls, (int)(sizeof controls / sizeof controls[0]));
+    host_controls(controls, (int)(sizeof controls / sizeof controls[0]));
 }

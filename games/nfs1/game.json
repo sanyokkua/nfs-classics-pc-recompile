@@ -1,4 +1,7 @@
 {
+  "id": "nfs1",
+  "bundle_id": "io.github.sanyokkua.nfs-classics-pc.nfs1",
+  "frameworks": ["libSDL3.0.dylib"],
   "title": "The Need for Speed SE (PC)",
   "edition": "Special Edition (PC CD-ROM, 1996): the Windows build NFS_WIN.EXE",
   "exe": "NFS_WIN.EXE",
@@ -9,5 +12,7 @@
     "NFS_DOS.EXE": "the DOS build",
     "NFS.EXE": "the DOS build, as unpacked copies carry it"
   },
-  "icon": "NFSICONN.ICO"
+  "icon": "NFSICONN.ICO",
+  "copy": ["FRONTEND", "GAMEDATA", "SIMDATA", "REDIST"],
+  "data_files": ["*.exe", "*.dll", "*.icd", "*.ico", "*.drv", "*.vxd", "*rec_[0-9]*.c", "*.qfs", "*.eas", "*.inv", "*.fam", "*.fsh", "*.cfm", "*.fmm", "*.pdn", "*.tri", "*.as4", "*.pbs", "*.ffn", "*.bnk", "*.tgv", "*.asf", "*.mmb"]
 }

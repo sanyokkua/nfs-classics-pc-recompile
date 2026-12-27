@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
- * NFS2 SE: the game's own race keys F1-F10 as overlay rows (the Race page).
+/* SPDX-License-Identifier: MIT
+ * NFS2 SE: the game's own race keys F1-F10 as overlay rows (section Tweaks).
  *
  * In a race the game reads its keys into action bits: the timer (0x45a060) turns the key table into one word per tick
  * (a ring of 32 at 0x510618, bit n = the binding at 0x510700 + 4 n), and each race step tests a bit against the step
@@ -25,8 +25,8 @@
  *
  * NFSPC_TEST_SWITCH="<race seconds>:<row>=<choice>;..." (test aid): sets a row at that race time (the race clock of
  * NFSPC_KEYS R entries), e.g. "20:rain=0;24:hud=2"; rows: rain detail view horizon hud mirror music sfx brightness. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,23 +39,23 @@
 
 static float gamma_now(void) { float f; uint32_t v = rd32(0x4d2b34); memcpy(&f, &v, 4); return f; }
 
-static int get_rain(void) { return rd32(0x4d3118) ? 0 : 1; }
-static int get_detail(void) { return rd32(0x510018) ? 1 : 0; }
-static int get_view(void) { uint32_t v = rd32(0x50f570); return v > 2 ? 0 : (int)v; }
-static int get_horizon(void) { return M[0x4ec9b8] & 1; }
-static int get_hud(void) { return !rd32(0x50fde0) ? 2 : rd32(0x50fdb0) ? 0 : 1; }
-static int get_mirror(void) { return rd32(0x50fe24) ? 0 : 1; }
-static int get_music(void) { return M[0x4d3834] ? 0 : 1; }
-static int get_sfx(void) { return M[0x4d3835] ? 0 : 1; }
+static int get_rain(void) { return rd32(0x4d3118) != 0; }
+static int get_detail(void) { return rd32(0x510018) == 0; }
+static int get_view(void) { uint32_t v = rd32(0x50f570); return v > 2 ? 2 : 2 - (int)v; }
+static int get_horizon(void) { return !(M[0x4ec9b8] & 1); }
+static int get_hud(void) { return !rd32(0x50fde0) ? 0 : rd32(0x50fdb0) ? 2 : 1; }
+static int get_mirror(void) { return rd32(0x50fe24) != 0; }
+static int get_music(void) { return M[0x4d3834] != 0; }
+static int get_sfx(void) { return M[0x4d3835] != 0; }
 static int get_brightness(void) {
     int k = (int)lrintf((gamma_now() - 1.0f) * 10);
     return k < 0 ? 0 : k > 13 ? 13 : k;
 }
 
-static const char *const on_off[] = { "On", "Off" };
-static const char *const detail_choices[] = { "High", "Low" };
-static const char *const view_choices[] = { "Far", "Middle", "Near" };
-static const char *const hud_choices[] = { "Full", "Part", "Off" };
+static const char *const off_on[] = { "Off", "On" };
+static const char *const detail_choices[] = { "Low", "High" };
+static const char *const view_choices[] = { "Near", "Middle", "Far" };
+static const char *const hud_choices[] = { "Off", "Part", "Full" };
 static const char *const brightness_choices[] = { "1.0", "1.1", "1.2", "1.3", "1.4", "1.5 (the game's start)", "1.6",
                                                   "1.7", "1.8", "1.9", "2.0", "2.1", "2.2", "2.3" };
 
@@ -64,21 +64,22 @@ typedef struct {
     int action;
     const char *const *choices;
     int n;
+    int def;                            /* the game's own start value */
     int (*get)(void);
     int per_race;                       /* the game sets it again when a race starts */
 } Switch;
 
 static const Switch sw[] = {
-    { "rain", "Rain", "F1", "Rain and its sky on a track that has rain (the overlay keeps F1 for itself).", 0x0b, on_off, 2, get_rain, 1 },
-    { "detail", "Car Detail", "F2", "Low draws the cars with fewer polygons.", 0x0a, detail_choices, 2, get_detail, 0 },
-    { "view", "View Distance", "F3", "How far ahead the road is drawn.", 0x0d, view_choices, 3, get_view, 0 },
-    { "horizon", "Horizon", "F4", "The horizon picture behind the track.", 0x0e, on_off, 2, get_horizon, 0 },
-    { "hud", "HUD", "F5", "The dashboard: speed, map and race standing (Part keeps the essentials).", 0x12, hud_choices, 3, get_hud, 1 },
-    { "mirror", "Rear-View Mirror", "F7", "The mirror at the top of the picture (not in the cockpit view).", 0x11, on_off, 2, get_mirror, 1 },
-    { "music", "Music", "F8", "The race music.", 0x16, on_off, 2, get_music, 1 },
-    { "sfx", "Sound Effects", "F9", "Engines, tyres and crashes.", 0x15, on_off, 2, get_sfx, 1 },
-    { "brightness", "Game Brightness", "F10", "The game's own brightness (its Glide gamma); the Display page's Brightness acts on "
-      "the finished picture on top of it.", 0x09, brightness_choices, 14, get_brightness, 0 },
+    { "rain", "Rain", "F1", "Rain and its sky on a track that has rain (the overlay keeps F1 for itself).", 0x0b, off_on, 2, 1, get_rain, 1 },
+    { "detail", "Car Detail", "F2", "Low draws the cars with fewer polygons.", 0x0a, detail_choices, 2, 1, get_detail, 0 },
+    { "view", "View Distance", "F3", "How far ahead the road is drawn.", 0x0d, view_choices, 3, 2, get_view, 0 },
+    { "horizon", "Horizon", "F4", "The horizon picture behind the track.", 0x0e, off_on, 2, 1, get_horizon, 0 },
+    { "hud", "HUD", "F5", "The dashboard: speed, map and race standing (Part keeps the essentials).", 0x12, hud_choices, 3, 2, get_hud, 1 },
+    { "mirror", "Rear-View Mirror", "F7", "The mirror at the top of the picture (not in the cockpit view).", 0x11, off_on, 2, 1, get_mirror, 1 },
+    { "music", "Music", "F8", "The race music.", 0x16, off_on, 2, 1, get_music, 1 },
+    { "sfx", "Sound Effects", "F9", "Engines, tyres and crashes.", 0x15, off_on, 2, 1, get_sfx, 1 },
+    { "brightness", "Game Brightness", "F10", "The game's own brightness (its Glide gamma); the Brightness row under Graphics acts on "
+      "the finished picture on top of it.", 0x09, brightness_choices, 14, 5, get_brightness, 0 },
 };
 enum { NSW = sizeof sw / sizeof sw[0] };
 
@@ -149,14 +150,14 @@ void nfs2_switches_tick(double race_s) {
 
 void nfs2_switches_setup(void) {
     test_next = getenv("NFSPC_TEST_SWITCH");
-    static OverlayOption rows[NSW];
+    static OverlayRow rows[NSW];
     static char help[NSW][320];
     for (int i = 0; i < NSW; i++) {
         snprintf(help[i], sizeof help[i], "%s The game's %s key; %s", sw[i].help, sw[i].key,
-                 sw[i].per_race ? "the game turns it on again when a race starts." : "it stays for the next races.");
-        rows[i] = (OverlayOption){ .page = "Race", .label = sw[i].label, .help = help[i],
-                                   .where = "Races: at once (in a menu: from the next race).", .choices = sw[i].choices,
-                                   .n = sw[i].n, .get = getters[i], .set = setters[i] };
-        host_add_option(&rows[i]);
+                 sw[i].per_race ? "the game sets it back when a race starts." : "it stays for the next races.");
+        rows[i] = (OverlayRow){ .section = OV_TWEAKS, .group = "Race keys", .label = sw[i].label, .what = help[i],
+                                .see = "Races, at once (chosen in a menu: from the next race).", .risk = "None.",
+                                .choices = sw[i].choices, .n = sw[i].n, .def = sw[i].def, .get = getters[i], .set = setters[i] };
+        host_add_row(&rows[i]);
     }
 }

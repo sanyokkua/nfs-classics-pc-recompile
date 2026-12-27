@@ -1,13 +1,16 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Need for Speed: High Stakes (PC, 1999): nfs4.exe of VEG's Modern Patch with the 3Dfx renderer VOODOO2A.DLL (EA's
  * THRASH interface over Glide 3) and the sound driver EACSND.DLL, both lifted as modules. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
+#include "glide/glide.h"
+#include "glide_settings.h"
+#include "game.h"
 #include "addr.h"
 
 #include <string.h>
 
-const char game_title[] = "Need for Speed: High Stakes (PC)";
+const char game_title[] = "Need for Speed: High Stakes (PC)", game_folder[] = "NFS";
 /* VEG's Modern Patch: its renderer DLL is drivers\<ThrashDriver>\, chosen by nfs4.ini (nglide or glide3x: the same
  * VOODOO2A.DLL) */
 const char game_exe[] = "nfs4.exe";
@@ -33,21 +36,24 @@ static const uint32_t pad_controls[13] = {
     0x00000602, 0x53001f04, 0x00000902,   /* reset Back, slot 11 the S key (as without a pad), lights right stick press */
 };
 
-static const char *const controls[][3] = {
-    { "Steering", "Left stick", "" },
-    { "Gas", "Right trigger (RT)", "Accelerates by how far the trigger is pressed." },
-    { "Brake", "Left trigger (LT)", "Brakes by how far the trigger is pressed." },
-    { "Handbrake", "A", "" },
-    { "Shift Up / Down", "RB  /  LB", "With manual shifting." },
-    { "Camera", "Y", "" },
-    { "Look Behind", "X", "" },
-    { "Horn (Siren)", "Left stick press", "" },
-    { "Lights", "Right stick press", "" },
-    { "Reset Car", "Back", "" },
-    { "Menu: Accept", "A  (Enter)", "Chooses in the game's menus, as the Enter key." },
-    { "Menu: Back", "B  /  Start  (Esc)", "Goes back in the game's menus and pauses a race, as the Esc key." },
-    { "Menu: Move", "D-pad  (arrow keys)", "Moves in the game's menus, as the arrow keys." },
-    { "Pad set-up", "First run with a pad", "The game's own Options > Controls changes the pad and the keys; it keeps them in its config.dat." },
+static const HostControl controls[] = {
+    { HOST_PAD_STICKS, "Steering", "Steers by degrees (the game sees an analog joystick)." },
+    { HOST_PAD_RT, "Gas", "Accelerates by how far the trigger is pressed." },
+    { HOST_PAD_LT, "Brake", "Brakes by how far the trigger is pressed." },
+    { HOST_PAD_A, "Handbrake, accept in menus", "The Enter key in the game's menus." },
+    { HOST_PAD_RB, "Shift up", "Gear up with manual shifting." },
+    { HOST_PAD_LB, "Shift down", "Gear down with manual shifting." },
+    { HOST_PAD_Y, "Change camera", "The next camera of the race." },
+    { HOST_PAD_X, "Look behind", "Shows the road behind while it is held." },
+    { HOST_PAD_LSTICK, "Horn, siren", "Press the left stick." },
+    { HOST_PAD_RSTICK, "Lights", "Press the right stick." },
+    { HOST_PAD_BACK, "Reset car", "Puts the car back on the road." },
+    { HOST_PAD_B, "Back, pause", "The Esc key: goes back in menus, pauses a race." },
+    { HOST_PAD_START, "Pause, back", "The Esc key as well." },
+    { HOST_PAD_UP, "Menu up", "The arrow key." },
+    { HOST_PAD_DOWN, "Menu down", "The arrow key." },
+    { HOST_PAD_LEFT, "Menu left", "The arrow key." },
+    { HOST_PAD_RIGHT, "Menu right", "The arrow key. The game's own Options > Controls also changes pad and keys (kept in its config.dat)." },
 };
 
 extern void ORIG(A_DEFAULT_CTRLS)(X86 *c);
@@ -63,12 +69,11 @@ extern const struct x86_fn_entry x86_functions_eacsnd[], x86_functions_voodoo2[]
 extern const unsigned x86_function_count_eacsnd, x86_function_count_voodoo2;
 
 void nfs4_render_setup(void);   /* render.c */
-void nfs4_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
 
 void game_setup(void) {
+    glide_settings = SETTINGS, glide_settings_count = sizeof SETTINGS / sizeof *SETTINGS;
     nfs4_render_setup();
     static const char *const intro[] = { "EATUMBLE.MAD", "NFSTITLE.MAD", NULL }; win32_skip_intro_movies(intro);
-    nfs4_fps60_setup();
     if (win32_load_module("EACSND.DLL", 0x10800000u, x86_functions_eacsnd, x86_function_count_eacsnd))
         x86_log("[nfs4] EACSND.DLL missing: no sound\n");
     if (win32_load_module(VOODOO2A_FILE, 0x10a00000u, x86_functions_voodoo2, x86_function_count_voodoo2))
@@ -97,5 +102,5 @@ void game_setup(void) {
     host_pad_key(HOST_PAD_DOWN, 0x28);
     host_pad_key(HOST_PAD_LEFT, 0x25);
     host_pad_key(HOST_PAD_RIGHT, 0x27);
-    host_controls_info(controls, (int)(sizeof controls / sizeof controls[0]));
+    host_controls(controls, (int)(sizeof controls / sizeof controls[0]));
 }

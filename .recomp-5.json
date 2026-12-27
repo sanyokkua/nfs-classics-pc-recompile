@@ -5,7 +5,7 @@
   "type": "recomp",
   "original": {
     "region": "USA",
-    "revision": "3.5 (Porsche.exe without copy protection)",
+    "revision": "3.5 (Porsche.exe)",
     "sha1": "2dc8a38aae19bf485deeb93ff72682466c655464"
   },
   "project": "Need for Speed Classics PC for Mac",
@@ -14,7 +14,7 @@
     "macOS"
   ],
   "toolchain": "Own x86 lifter (Capstone) and Win32/Glide runtime",
-  "approach": "Static recompilation of the Windows x86 executable to C, with a Win32 and 3Dfx Glide runtime on Metal and Vulkan (MoltenVK)",
+  "approach": "Static recompilation of the Windows x86 executable to C, with a Win32 and 3Dfx Glide runtime on Metal",
   "started": "2026-12-06",
   "maintainers": [
     {
@@ -42,5 +42,5 @@
     "apple-silicon",
     "metal"
   ],
-  "notes": "An installed game updated to 3.5 with Porsche.exe without copy protection; the CD's copy-protected executables are not supported. Playable; race start, sound, intro movies and gamepad fixed in 0.1.2. 60 and 120 fps are experimental; Original is the tested mode. macOS 15 or newer, Apple Silicon."
+  "notes": "An installed game updated to 3.5 (Porsche.exe). Installs, races and saves; tournaments to the end are not tested. The picture rate is not capped. macOS 15 or newer, Apple Silicon."
 }

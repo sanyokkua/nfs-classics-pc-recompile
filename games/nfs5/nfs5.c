@@ -1,13 +1,16 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Need for Speed Porsche Unleashed (PC, 2000): Porsche.exe of EA's patch 3.5 with the 3Dfx renderer Drivers\voodoo2z.dll
  * (EA's THRASH interface over Glide 3), lifted as a module. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
+#include "glide/glide.h"
+#include "glide_settings.h"
+#include "game.h"
 #include "addr.h"
 
 #include <string.h>
 
-const char game_title[] = "Need for Speed Porsche Unleashed (PC)";
+const char game_title[] = "Need for Speed Porsche Unleashed (PC)", game_folder[] = "NFS";
 const char game_exe[] = "Porsche.exe";
 const char game_volume_label[] = "NFS5";
 
@@ -35,17 +38,19 @@ static void pad_profile(const HostJoy *p, DIJoy *o) {
     o->pov = u && r ? 4500 : r && d ? 13500 : d && l ? 22500 : l && u ? 31500 : u ? 0 : r ? 9000 : d ? 18000 : l ? 27000 : 0xffffffffu;
 }
 
-static const char *const controls[][3] = {
-    { "Pad set-up", "Automatic, once per player", "With a pad connected, a player whose controls are on the keyboard gets the pad's controls once (as Options > Controllers: Gamepad, then reset defaults). The game's own page changes any control; a player set back to the keyboard stays so." },
-    { "Accelerate / Brake", "RT  /  LT", "By how far the trigger is pressed." },
-    { "Steering", "Left stick", "" },
-    { "Handbrake", "A", "" },
-    { "Shift Up / Down", "RB  /  LB", "With manual shifting." },
-    { "Cameras", "Y", "" },
-    { "Look Behind", "X", "" },
-    { "Reset Car", "Back", "" },
-    { "Pause / Menu: Back", "B  /  Start  (Esc)", "As the Esc key." },
-    { "Menus: pointer / click", "Left stick or D-pad  /  A", "The game's menus and a race's pause menu are worked with a pointer, as with the mouse." },
+static const HostControl controls[] = {
+    { HOST_PAD_STICKS, "Steering, menu pointer", "Steers by degrees. In menus and in the pause menu it moves the pointer, as the mouse does." },
+    { HOST_PAD_RT, "Accelerate", "By how far the trigger is pressed." },
+    { HOST_PAD_LT, "Brake", "By how far the trigger is pressed." },
+    { HOST_PAD_A, "Handbrake, click in menus", "In menus it clicks where the pointer is." },
+    { HOST_PAD_RB, "Shift up", "Gear up with manual shifting." },
+    { HOST_PAD_LB, "Shift down", "Gear down with manual shifting." },
+    { HOST_PAD_Y, "Change camera", "The next camera of the race." },
+    { HOST_PAD_X, "Look behind", "Shows the road behind while it is held." },
+    { HOST_PAD_BACK, "Reset car", "Puts the car back on the road." },
+    { HOST_PAD_B, "Pause, back", "The Esc key." },
+    { HOST_PAD_START, "Pause, back", "The Esc key as well. The first time a controller is connected, a player whose controls are on the keyboard gets "
+                                    "these controls once; the game's own Options > Controllers changes any of them." },
 };
 
 /* the sound thread (0x58f880) sleeps this many ms between fills of its stream (8 at 32 kHz, 50 at 16 kHz while a menu
@@ -66,15 +71,15 @@ static int menus_shown(void) {
 }
 
 void nfs5_render_setup(void);   /* render.c */
-void nfs5_fps60_setup(void);    /* fps60.c: 60 / 120 fps races */
 
 void game_setup(void) {
+    glide_settings = SETTINGS, glide_settings_count = sizeof SETTINGS / sizeof *SETTINGS;
+    glide_texture_memory = 16u << 20;    /* the highest details need more than 4 MB: the game loaded thousands of textures a second again */
     nfs5_render_setup();
-    nfs5_fps60_setup();
     dinput_joy_profile = pad_profile;
     dsound_fill_interval_ms = sound_fill_interval_ms;
     host_pad_pointer(menus_shown);
-    host_controls_info(controls, sizeof controls / sizeof controls[0]);
+    host_controls(controls, (int)(sizeof controls / sizeof controls[0]));
     host_pad_key(HOST_PAD_B, 0x1b);
     host_pad_key(HOST_PAD_START, 0x1b);
     static const char *const intro[] = { "earts-av.mad", "inPC-av.mad", NULL }; win32_skip_intro_movies(intro);

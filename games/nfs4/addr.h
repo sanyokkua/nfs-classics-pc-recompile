@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS4: the game's addresses in the executable the installer supports, nfs4.exe of VEG's Modern Patch (relinked 2016,
  * no copy protection). The port was first made on the retail CD's executable; nfs4.exe has the same functions at
  * other addresses. They were found by matching each function's bytes (relocated and branch operands masked), and the
@@ -26,14 +26,14 @@
 #define A_PROJECTION     00453f10
 #define A_CLIP           00453e60
 #define A_VIEW_3D        00510e30
-#define A_VIEW_CAMERA    004cd4a0       /* a view's camera for this picture (eax: the view), at the start of its 3D part */
 #define A_HUD            004cf3c0
 #define A_DEFAULT_CTRLS  004e0360
+#define A_DEFAULT_GFX    004c2440       /* the graphics settings of a player without config.dat, by processor class */
+#define A_SEED_TIME      00503ef0       /* GetTickCount, called only for random seeds */
 /* data */
 #define D_TICK        0x81a9b8u
 #define D_STEP        0x853b5cu
 #define D_CARS        0x661a88u
-#define D_VIEW        0x828fe8u         /* the view a race view's 3D part draws with: position +8, matrix +0x14, transposed +0x44 */
 #define D_GFX         0x7c3d1cu     /* the graphics settings block */
 #define D_GFX_MENU    0x728ab8u     /* the menus' copy of it */
 #define D_WIDE        0x7c3d5cu
@@ -42,10 +42,6 @@
 #define D_CENTRE_X    0x680f98u
 #define D_P1_CONTROLS 0x7c4724u
 #define A_RACE_PICTURE   005113e0
-#define D_STEPS_RUN   0x853b34u
-#define D_STEP_TICK   0x5bf268u
-#define D_DATA_LO     0x591000u
-#define D_DATA_HI     0xa1f000u
 #define A_RACE_MODE      00487840       /* the race's video mode: the THRASH mode number of the Screen Size setting */
 #define A_MODE_FIND      0051a530       /* the THRASH mode for a width and depth: needs 2 + Triple Buffer colour buffers */
 #define D_MODE_LIST   0x727524u         /* the Screen Size list: count, then 0x114-byte entries (first word: mode number) */

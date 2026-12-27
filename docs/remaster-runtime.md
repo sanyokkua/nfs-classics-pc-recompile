@@ -1,132 +1,91 @@
-# Remaster rows in the shared PC runtime (2026-12-08)
+# What the shared runtime adds to every game
 
-What the shared runtime (`runtime/`) adds to all four games: remapping, pad hot-unplug, rumble, Glide quality rows, a
-safe effects review with two presets, an FPS counter that keeps off the HUD, and a Skip Intro Movies row. Games: NFS SE
-(nfs1), NFS II SE (nfs2), NFS III (nfs3), NFS4 High Stakes (nfs4). Method for every proof below: scripted races
-(`NFSPC_KEYS`/`NFSPC_PAD` race-timed steps) in a throwaway HOME and player folder, Apple M1 Pro, macOS 27; the machine
-was shared with other work (load average 13-40), so timing numbers are not quiet-machine numbers.
+The runtime (`engine/pc/`) gives the games control remapping, safe handling of a controller that goes away, vibration, extra Glide rows, picture
+effects with two presets, an FPS counter and skipping of the logo movies. What each game adds itself is in its own notes. The proofs come from
+scripted races with a throwaway `HOME` on an Apple M1 Pro with macOS 27.
 
-## Controls page: remap
+## Control remapping
 
-- Every pad button, both triggers and a stick swap; every key the game uses. Rows swap: the control a row takes gives
-  its old one back, so the layout is always a permutation and nothing is lost.
-- Saved in `controls.ini` in the player folder (`pad.<control>=<pad control>`, `key.0x<vk>=0x<vk>`, one a line).
-  Reset Controls puts the default layout back. A missing file is the default layout (identity map).
-- The remap sits in the host, under the game: the game's own Controls menu still assigns actions as before.
-- A key remap also moves the key in the menus (a menu key is the same key).
-- Test hook: `NFSPC_CONTROLS="pad.rt=a,key.0x57=0x26"` (same items, comma separated); the log names each change.
+- Every controller button, both triggers and a swap of the sticks; every key the games use. Rows swap: the control a row takes gives its old one back.
+  So the layout is always a permutation, and no action is lost.
+- The layout is in `controls.ini` in the player folder: `pad.<control>=<controller control>`, `sticks=swapped`, `key.0x<vk>=0x<vk>`, one a line. Without
+  the file the default layout is used. **Reset Controls** puts it back.
+- The remapping happens below the game. The game's own controls menu still assigns actions as before. A remapped key is also moved in the menus.
+- `NFSPC_CONTROLS="pad.rt=a,key.0x57=0x26"` sets a layout for one run; the log names each change.
 
-Proof, with `NFSPC_INPUT_LOG=1` (the input the game receives, by race time):
+Proof with `NFSPC_INPUT_LOG=1`, which logs the input the game receives by race time: W as Up gives the same input as Up, A as gas gives the same as the
+right trigger, in NFS SE, II SE, III and High Stakes. Without the map W reaches the game as W. Porsche Unleashed uses the same code; it was not compared this way.
 
-| Game | Key: W as Up vs Up | Pad: A as gas vs RT | W without the map (negative control) |
-|---|---|---|---|
-| NFS SE | same input timeline | same | key 0x57 reaches the game |
-| NFS II SE | same (9 events) | same | key 0x57 reaches the game; the car stays at the start |
-| NFS III | same, one later key-up in the longer remapped run | same | key 0x57 reaches the game |
-| NFS4 | reached the race with W as Up in menus and race | same | key 0x57 reaches the game |
+Car positions are no proof for this without the lockstep test: the games sample the controls on a clock of their own, so two runs of one program drift apart after the
+first steering.
 
-The default layout is unchanged: with no `controls.ini` the base and new builds' car logs were identical (NFS II SE 16
-of 16, NFS III 29 of 29 logged steps). NFS SE: the base build's run at the default layout and the new build's run with
-W as Up gave the same car log, 18 of 18 lines (the base build's menus are wall-clock timed and quit under heavy load,
-so only one base run reached the race). Car logs are not a good proof under load: two runs of the same binary diverge
-after the first gas or steer (the game samples input on a 32 Hz wall clock), so the remap proof uses the input timeline.
+## A controller that goes away
 
-## Pad hot-unplug and rumble
+Once a controller was seen, a missing one reads as a controller at rest. The game never sees it vanish, and it works again when it comes back.
+`NFSPC_PAD="R16:unplug:1;R18:unplug:0"` does it in a test. The input a game receives is then the same as from a controller at rest for these two seconds (NFS SE,
+II SE, III, High Stakes).
 
-- Once a pad was seen, a missing pad reads as a pad at rest, still present. The game never sees it vanish, so nothing
-  in the game breaks, and the pad works again when it comes back (SDL3 reopens it).
-- Test hook: `NFSPC_PAD="R16:unplug:1;R18:unplug:0"`.
-- Proof: in all four games the input the game receives with the pad pulled from 16 s to 18 s is identical to a run with
-  the pad at rest for those 2 s, and the pad drives again after 18 s. No crash.
-- DirectInput force feedback becomes SDL3 rumble (`runtime/win32/dinput.c`): constant force, ramp and slow periodic
-  effects drive the low motor, fast periodic (period under 50 ms) the high motor; condition effects (spring, damper)
-  play nothing. Controls > Vibration Off (`NFSPC_RUMBLE=0`) silences it; `NFSPC_FF=0` hides force feedback from the
-  game; `NFSPC_RUMBLE_TRACE=1` logs each change.
+## Vibration
 
-| Game | Drives rumble | Seen in a 75 s race |
-|---|---|---|
-| NFS SE | no (force feedback only through `iforce.dll`, not loaded) | none |
-| NFS II SE | yes | one hit, full low motor for 201 ms |
-| NFS III | yes | about 210 changes: a weak constant 0.09 most of the race, 0.4-1.0 on bumps and hits |
-| NFS4 | yes | about 400 changes, same pattern |
+DirectInput force feedback becomes vibration (`engine/pc/win32/dinput.c`): constant force, ramp and slow periodic effects drive the low motor, fast periodic ones
+the high motor. Springs and dampers play nothing. **Vibration** Off (`NFSPC_RUMBLE=0`) sends nothing to the controller; `NFSPC_FF=0` hides force feedback
+from the game; `NFSPC_RUMBLE_TRACE=1` logs each change.
 
-With Vibration Off every request is logged as "(Vibration Off)" and nothing reaches the pad (NFS III: 226 of 226).
-Not verified on a real pad by hand: the trace shows what is sent to SDL, not what the motors do.
+| Game | In a race of 75 seconds |
+|---|---|
+| NFS SE | nothing: its force feedback needs `iforce.dll`, which the runtime does not load |
+| NFS II SE | one hit, full low motor for 201 ms |
+| NFS III | about 210 changes: weak (0.09) most of the race, 0.4 to 1.0 on bumps and hits |
+| High Stakes | about 400 changes, the same pattern |
 
-## Glide rows (NFS II SE, NFS III, NFS4)
+The trace shows what is sent to the controller, not what its motors do.
 
-Graphics page, all on the GPU path (`glide_add_rows()` in each game's render.c):
+## Glide rows (not NFS SE)
 
-- Anisotropic Filtering: Off, 2x, 4x, 8x, 16x (`NFSPC_ANISO`).
-- Anti-Aliasing (MSAA): Off, 2x, 4x (`NFSPC_MSAA`).
-- Cut-out Edges: Original or Smooth (`NFSPC_CUTOUT_EDGES`). The games cut trees and fences out mostly with the alpha
-  test on 1-bit-alpha (ARGB1555) textures; NFS II SE also uses the chroma key. Smooth tests a filtered edge instead of
-  one texel: for a chroma key, each of the four bilinear texels; for 1-bit alpha, the filtered alpha at 0.5 (magnified
-  textures only). With MSAA the result becomes sample coverage, so the edges are anti-aliased (alpha to coverage).
+`glide_add_rows()` adds them; they need the Metal renderer.
 
-Proof: same-frame shots (frozen race) in NFS II SE, NFS III and NFS4 at the start grid: MSAA smooths the tree and fence
-outlines; Smooth makes the outlines thinner and less stair-stepped; anisotropic filtering sharpens the road far ahead
-slightly. NFS II SE at 4x, 60 fps target: all off 60.0 mean / 57.7 min; Anisotropic 16x + MSAA 4x + Smooth 59.7 / 53.7; all
-off again 58.9 / 54.0 (load about 33). The rows only change drawing, not the game.
+- **Anisotropic Filtering** (`NFSPC_ANISOTROPIC`): Off, 2x to 16x.
+- **Anti-Aliasing (MSAA)** (`NFSPC_MSAA`): Off, 2x, 4x.
+- **Cut-out Edges** (`NFSPC_CUTOUT_EDGES`): Original or Smooth. The games cut trees and fences out with the alpha test on textures with 1 bit of alpha, II SE also with
+  the chroma key. Smooth tests a filtered edge instead of one texel: for the chroma key each of the four bilinear texels, for alpha the way from a hole's alpha to a full texel's, cut
+  at one half, so half transparent surfaces stay. With MSAA the
+  result becomes sample coverage, so the edge itself is anti-aliased.
 
-## Effects review and presets
+The rows change the drawing, not the game. A Glide setting is drawn by a pipeline made before the menu when it is in the game's `glide_settings.h`; any other is drawn right by the
+general function, which costs about four times as much for each pixel and is named in the log.
 
-Each effect at its strongest level was checked on a day track and NFS II SE's night track for banding, fonts, crushed
-blacks and washed-out colour (luma, black and white share, colour, HUD gradient). Fixes (2026-12-08):
+## Effects and presets
 
-- Lens Flare: damped by how much of the picture is bright. On a bright sky it was a grey haze (NFS III day, luma +25);
-  now +2.8, flares stay on small lights.
-- Cinematic colour: keeps the shadows (night black share 19.5 % before, 8.3 % after, same as Original).
-- Brightness and Contrast: keep black black and white white (Brightness +3 turned black grey).
-- Vignette: weaker levels (0.12 / 0.22 / 0.32), so the HUD in the corners stays readable.
-- Fonts stay sharp with Sharpening High and FXAA. Gamma -3, Brightness -3 and CRT darken by design.
-- NFS III night (config.dat byte 0x1988 set, cockpit view, frozen at step 1000): mean luma 20, 67 % near-black. No row
-  is harmful: Cinematic, Bloom, Lens Flare and the Remaster Preset keep the blacks (66.9-67.1 %) and the HUD text crisp;
-  Brightness +3 and Gamma +3 lift the shadows (black 48-51 %), Contrast +3 and Gamma -3 deepen them (75-82 %), as
-  chosen.
+Each effect was looked at in its strongest step on a day track and on a night track for stripes, unreadable texts, lost shadows and washed-out colors. What follows from it:
 
-Graphics page action rows:
+- Lens Flare is weaker the more of the picture is bright. Otherwise a bright sky turns into a grey haze.
+- The Cinematic look keeps the shadows as dark as Original.
+- Brightness and Contrast keep black black and white white.
+- Vignette stays weak enough for the texts in the corners.
+- Gamma -3, Brightness -3 and the CRT effect darken the picture; that is what they are for.
 
-- Remaster Preset: Sharpening Low, Bloom Low, Debanding Low, colour Original, other effects off, Anisotropic 8x, MSAA
-  4x, Cut-out Edges Smooth.
-- Original Look: every effect off, Anisotropic Off, MSAA off, Cut-out Edges Original.
+**Remaster Preset** sets Sharpening, Bloom and Debanding to Low, Picture Look to Original and the other effects off; where the game has the Glide rows also
+Anisotropic Filtering 8x, MSAA 4x and Cut-out Edges Smooth. **Original Look** turns all of them off and puts the color rows to 0.
 
 ## FPS counter
 
-The counter goes into a black bar when there is one (left bar if wide enough, else the bar under the picture); with no
-bar it sits at the game's chosen spot (`host_set_fps_spot`, default bottom middle of the 4:3 picture). NFS SE puts it
-under its top bar. Checked in 4:3 and 16:9 windows, full screen, and each game's race HUD.
+Two numbers in a corner of the picture: the game's new pictures each second, and the slowest of that second in milliseconds
+(`overlay/core/fps_meter.h`). **FPS Corner** and **FPS Size** place them. A game that shows nothing new for more than a second has the rate 0.
 
-## Skip Intro Movies
+## Skip Logo Movies
 
-Display row, Off by default, applies at the next start (`NFSPC_SKIP_INTRO=1`). A game registers its intro files with
-`win32_skip_intro_movies("A.MAD;B.MAD")`; opening one for reading then fails with "file not found", and the game moves
-on.
+Off by default; it takes effect at the next start (`NFSPC_SKIP_INTRO=1`). A game names its files with `win32_skip_intro_movies()`. Opening one of them for reading
+then fails with "file not found", and the game goes on.
 
-| Game | Hook | Result |
+| Game | Movies | How |
 |---|---|---|
-| NFS SE | none | aborts: TITLE.TGV is its CD check, a missing EA.TGV stops it ("OPEN FAILED") |
-| NFS II SE | titleav.dct, skipped by its own hook on the movie player (0x422830, games/nfs2/nfs2.c) before the file is opened (a missing file aborts "MOVIE FILE NOT FOUND"); no row in the other build of nfs2sea.exe (no intro) | main menu at 8 s |
-| NFS III | TITLEAV.MAD | main menu at 7 s |
-| NFS4 | EATUMBLE.MAD, NFSTITLE.MAD | main menu at 7 s |
-
-NFS SE needs a code hook that skips the movie call, not a missing file (as NFS II SE has).
-
-## Test environment variables
-
-`NFSPC_CONTROLS`, `NFSPC_INPUT_LOG=1`, `NFSPC_PAD` with `unplug`, `NFSPC_RUMBLE=0|1`, `NFSPC_RUMBLE_TRACE=1`,
-`NFSPC_FF=0`, `NFSPC_ANISO`, `NFSPC_MSAA`, `NFSPC_CUTOUT_EDGES`, `NFSPC_SKIP_INTRO`, `NFSPC_TEST_SET` with
-`action=<row label>` (presses an action row), `NFSPC_KEYS` with `F<frame>` steps (frame-paced menu keys),
-`NFSPC_KEYS_LOG=1`. Headless runs take every row from the environment (from 2026-12-08; before, `NFSPC_RUMBLE` was
-ignored there).
+| NFS SE | cannot be skipped | the game needs `TITLE.TGV`, and stops without `EA.TGV` ("OPEN FAILED") |
+| NFS II SE | `titleav.dct` | its own hook on the movie player (0x422830), because the game stops when the file is missing. The other known `nfs2sea.exe` has no intro |
+| NFS III | `TITLEAV.MAD` | file not found |
+| High Stakes | `EATUMBLE.MAD`, `NFSTITLE.MAD` | file not found |
+| Porsche Unleashed | `earts-av.mad`, `inPC-av.mad` | file not found |
 
 ## Not verified
 
-- Frame rates on a quiet machine (all numbers above were taken at load 13-40; on 2026-12-08 evening the Mac was under
-  other load of 10-67, so a quiet run was not possible).
-- NFS4 night track: its night field in config.dat is not known (NFS II SE and NFS III night were shot).
-- The game's own Controls menu opened and changed in a test run with a remap in place.
-- Car logs identical across all items under load (runs of one binary diverge; see above). The Glide rows were not
-  re-checked with car logs.
-- Skip Intro Movies checked to the main menu, not through a race.
-- Rumble felt on a real pad.
+- High Stakes at night with each effect: which byte of its settings file chooses the night is not known.
+- The games' own controls menus, changed while a layout of the settings menu is in place.

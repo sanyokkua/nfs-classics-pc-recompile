@@ -1,12 +1,12 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS4: the picture size. The Glide layer draws every frame (menus, movies, races) at a multiple of 480 lines; the
  * game (and VOODOO2A.DLL) keep their 640 x 480 coordinates. 16:9 and 16:10 widen the framebuffer (the 2D screens
  * stay 4:3 in the middle). The same scheme as NFS3 (games/nfs3/render.c), on NFS4's functions. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 #include "addr.h"
-#include "../../runtime/glide/glide.h"
-#include "../../runtime/x86/x87.h"
+#include "glide/glide.h"
+#include "x87.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -239,26 +239,63 @@ static void set_wide(int choice) {
     fclose(f);
 }
 
+/* The game picks a new player's graphics by processor class: features counted with cpuid, which it does not find here
+ * (0x565d80), so every Mac was class 0 of 0..4: the lowest details, View Distance Close. Only these settings take class
+ * 4's values (tables 0x5b9be0 to 0x5b9c50); the class itself stays, the game reads it in two other places too. */
+static const struct { uint8_t at, slow, fast; } details[] = {
+    { 0x10, 2, 0 }, { 0x18, 0, 1 }, { 0x1c, 0, 1 }, { 0x20, 3, 1 }, { 0x24, 2, 0 }, { 0x28, 2, 0 }, { 0x30, 0, 1 },
+};
+enum { DETAILS = sizeof details / sizeof details[0] };
+extern void ORIG(A_DEFAULT_GFX)(X86 *c);
+void HOOK(A_DEFAULT_GFX)(X86 *c) {
+    ORIG(A_DEFAULT_GFX)(c);
+    for (int i = 0; i < DETAILS; i++) wr32(D_GFX + details[i].at, details[i].fast);
+}
+
+/* Once: a config.dat that still has all of class 0's values was never changed by the player and gets class 4's too. */
+static void raise_details(void) {
+    char path[1300];
+    snprintf(path, sizeof path, "%s/details_raised.txt", win32_save_dir);
+    FILE *mark = fopen(path, "r");
+    if (mark) { fclose(mark); return; }
+    snprintf(path, sizeof path, "%s/SaveData/config.dat", win32_save_dir);
+    FILE *f = fopen(path, "r+b");
+    if (f) {
+        uint32_t gfx[13];
+        const long at = D_GFX - G_CONFIG;
+        int same = fseek(f, at, SEEK_SET) == 0 && fread(gfx, sizeof gfx, 1, f) == 1;
+        for (int i = 0; i < DETAILS; i++) same = same && gfx[details[i].at / 4] == details[i].slow;
+        if (same) {
+            for (int i = 0; i < DETAILS; i++) gfx[details[i].at / 4] = details[i].fast;
+            same = fseek(f, at, SEEK_SET) == 0 && fwrite(gfx, sizeof gfx, 1, f) == 1;
+        }
+        if (fclose(f) == 0 && same) x86_log("[nfs4] graphics details raised once: they were the slowest processor's\n");
+    }
+    snprintf(path, sizeof path, "%s/details_raised.txt", win32_save_dir);
+    if ((mark = fopen(path, "w"))) { fputs("done\n", mark); fclose(mark); }
+}
+
 void nfs4_render_setup(void) {
+    raise_details();
     const char *s = getenv("NFSPC_SCALE"), *w = getenv("NFSPC_WIDE");
     if (s) scale = atoi(s) < 1 ? 1 : atoi(s) > 4 ? 4 : atoi(s);
     trace = getenv("NFSPC_RENDER_TRACE") != NULL;
     shape_load();
     if (w) { wide_env = atoi(w) != 0; if (wide_env) shape_1610 = atoi(w) == 2; }
     apply_size();
-    static const OverlayOption rows[] = {
-        { .page = "Graphics", .label = "Resolution",
-          .help = "The game is drawn at this multiple of 640 x 480 (3D, menus and movies). This row sets the real size: the "
-                  "game's own Screen Size is fixed at 640 x 480 (a larger one there only drew the race smaller, 4:3).",
-          .where = "Everywhere.", .choices = scale_choices, .n = 4, .def = 2, .key = "picture_scale",
+    static const OverlayRow rows[] = {
+        { .section = OV_GRAPHICS, .group = "Picture", .label = "Resolution Scale",
+          .what = "The game is drawn at this multiple of 640 x 480: races, menus and movies.",
+          .see = "Sharper cars, track and texts everywhere. The game's own Screen Size stays at 640 x 480: this row sets the real size.",
+          .risk = "Costs graphics power.", .choices = scale_choices, .n = 4, .def = 2, .key = PC_VAR("PICTURE_SCALE"),
           .values = scale_values, .apply = apply_scale },
-        { .page = "Graphics", .label = "Aspect",
-          .help = "The game's own Wide Screen option: 16:10 and 16:9 show more of the road to the sides (the same vertical "
-                  "view); menus and the dashboard stay 4:3. Pick your screen's shape (16:10 for a MacBook). The game's "
-                  "Wide Screen On uses the shape last picked here.",
-          .where = "Races; menus and movies stay 4:3 in the middle.", .choices = wide_choices, .n = 3, .def = C_169,
-          .get = get_wide, .set = set_wide },
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Aspect Ratio",
+          .what = "The game's own Wide Screen option. 16:10 and 16:9 show more of the road to the sides at the same height. Pick your "
+                  "screen's shape (16:10 for a MacBook) to fill it.",
+          .see = "Races; menus, movies and the dashboard stay 4:3 in the middle.",
+          .risk = "None. The game's Wide Screen On uses the shape last picked here.",
+          .choices = wide_choices, .n = 3, .def = C_169, .get = get_wide, .set = set_wide },
     };
-    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_option(&rows[i]);
-    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges (runtime/glide) */
+    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_row(&rows[i]);
+    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges (engine/pc/glide) */
 }

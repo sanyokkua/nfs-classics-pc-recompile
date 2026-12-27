@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Game names carry their platform: the PC and PS1 ports of the same game must not share an app name, a player folder
 (~/Library/Application Support/<title>/) or a bundle id. Checks this repo's titles (games/*/game.json and the title the
 program uses), and, when the PS1 repo is found (NFS_OTHER_REPO, or ../nfs-classics-ps1-recompile next to this repo), that no
@@ -13,24 +13,20 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
 def names(repo):
-    """{"platform", "titles": {id: [titles]}, "bundle": {id: bundle id}} of a PC or PS1 repo"""
-    pc = os.path.exists(os.path.join(repo, "games", "nfs1", "game.json"))
-    plist = open(os.path.join(repo, "mac", "assemble_app.sh")).read()
-    prefix = re.search(r"<key>CFBundleIdentifier</key><string>([^$<]+)\$ID</string>", plist).group(1)
+    """{"platform", "titles": {id: [titles]}, "bundle": {id: bundle id}} of the PC or the PS1 repo"""
     titles, bundle = {}, {}
-    for d in sorted(glob.glob(os.path.join(repo, "games", "*", "game.json" if pc else "disc.json"))):
+    for d in sorted(glob.glob(os.path.join(repo, "games", "*", "game.json"))):
         gid = os.path.basename(os.path.dirname(d))
         m = json.load(open(d))
         titles[gid] = [m["title"]] + ([m["full_title"]] if m.get("full_title") else [])
-        bundle[gid] = prefix + gid
-    return {"platform": "PC" if pc else "PS1", "titles": titles, "bundle": bundle}
+        bundle[gid] = m.get("bundle_id")
+    return {"platform": "PS1" if any(b and "-ps1." in b for b in bundle.values()) else "PC", "titles": titles, "bundle": bundle}
 
 
 def program_title(gid):
-    """the title the game's program passes to the host (the player folder's name): game_title[] in its own C files,
-    else the runtime's default (NFS SE)"""
-    for f in sorted(glob.glob(os.path.join(ROOT, "games", gid, "*.c"))) + [os.path.join(ROOT, "runtime", "win32", "main.c")]:
-        m = re.search(r'const char game_title\[\] = "([^"]*)";', open(f).read())
+    """the title the game's program passes to the host (the player folder's name): game_title[] in its own C files"""
+    for f in sorted(glob.glob(os.path.join(ROOT, "games", gid, "*.c"))):
+        m = re.search(r'const char game_title\[\] = "([^"]*)"[;,]', open(f).read())
         if m:
             return m.group(1)
     return None
@@ -50,11 +46,14 @@ def main():
         seen[ts[0]] = gid
         if program_title(gid) != ts[0]:
             fails.append("%s: the program's title %r is not game.json's %r" % (gid, program_title(gid), ts[0]))
+    for gid, b in me["bundle"].items():          # the id of the released apps: macOS keeps a game's permissions under it
+        if b != "io.github.sanyokkua.nfs-classics-pc." + gid:
+            fails.append("%s: the bundle id is %r, not the released app's" % (gid, b))
     if len(set(me["bundle"].values())) != len(me["bundle"]):
         fails.append("two games share a bundle id: %s" % me["bundle"])
 
     other = os.environ.get("NFS_OTHER_REPO") or os.path.join(ROOT, "..", "nfs-classics-ps1-recompile")
-    if os.path.exists(os.path.join(other, "mac", "assemble_app.sh")):
+    if glob.glob(os.path.join(other, "games", "*", "game.json")):
         them = names(other)
         mine = {t for ts in me["titles"].values() for t in ts}
         theirs = {t for ts in them["titles"].values() for t in ts}

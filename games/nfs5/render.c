@@ -1,11 +1,11 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS Porsche Unleashed: the picture size and shape. The Glide layer draws every frame (menus, movies, races) at a
  * multiple of 480 lines; the game (and voodoo2z.dll) keep their 640 x 480 coordinates. 16:10 and 16:9 widen the
  * framebuffer: 2D (menus, HUD) stays 4:3 in the middle, the race's 3D covers the sides (below). */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
-#include "../../runtime/glide/glide.h"
-#include "../../runtime/x86/x87.h"
+#include "win32/win32.h"
+#include "host/host.h"
+#include "glide/glide.h"
+#include "x87.h"
 #include "addr.h"
 
 #include <math.h>
@@ -80,18 +80,18 @@ void nfs5_render_setup(void) {
     if (w) shape = atoi(w) == 2 ? C_1610 : atoi(w) ? C_169 : C_43;   /* test hook: 0 4:3, 1 16:9, 2 16:10 */
     trace = getenv("NFSPC_RENDER_TRACE") != NULL;
     apply_size();
-    static const OverlayOption rows[] = {
-        { .page = "Graphics", .label = "Resolution",
-          .help = "The game is drawn at this multiple of 640 x 480 (3D, menus and movies).",
-          .where = "Everywhere.", .choices = scale_choices, .n = 4, .def = 2, .key = "picture_scale",
+    static const OverlayRow rows[] = {
+        { .section = OV_GRAPHICS, .group = "Picture", .label = "Resolution Scale",
+          .what = "The game is drawn at this multiple of 640 x 480: races, menus and movies.",
+          .see = "Sharper cars, track and texts everywhere.",
+          .risk = "Costs graphics power.", .choices = scale_choices, .n = 4, .def = 2, .key = PC_VAR("PICTURE_SCALE"),
           .values = scale_values, .apply = apply_scale },
-        { .page = "Graphics", .label = "Aspect",
-          .help = "16:10 and 16:9 show more of the road to the sides (the same vertical view); menus and the dashboard "
-                  "stay 4:3. Pick your screen's shape (16:10 for a MacBook). They replace the game's own Graphics > "
-                  "wide screen (a letterbox), which then has no effect; at 4:3 it works as before.",
-          .where = "Races; menus and movies stay 4:3 in the middle.", .choices = shape_choices, .n = 3, .def = C_169,
-          .key = "aspect", .values = shape_values, .apply = apply_shape },
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Aspect Ratio",
+          .what = "16:10 and 16:9 show more of the road to the sides at the same height. Pick your screen's shape (16:10 for a MacBook) to fill it.",
+          .see = "Races; menus, movies and the dashboard stay 4:3 in the middle.",
+          .risk = "None. It replaces the game's own Graphics > wide screen (a letterbox), which works only at 4:3.",
+          .choices = shape_choices, .n = 3, .def = C_169, .key = PC_VAR("RACE_ASPECT"), .values = shape_values, .apply = apply_shape },
     };
-    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_option(&rows[i]);
-    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges (runtime/glide) */
+    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_row(&rows[i]);
+    glide_add_rows();                   /* Anisotropic Filtering, MSAA, Cut-out Edges (engine/pc/glide) */
 }

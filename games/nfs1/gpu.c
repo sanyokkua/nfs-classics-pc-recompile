@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
- * NFS SE (PC): the race's 3D picture drawn on the GPU (runtime/host/rows_vk). The game draws as before: between 0x43af80
+/* SPDX-License-Identifier: MIT
+ * NFS SE (PC): the race's 3D picture drawn on the GPU (the kit's host/rows). The game draws as before: between 0x43af80
  * and the end of 0x44b510 every routine that writes pixels into the big picture (render.c) records the rows it would
  * write instead, in the order the game draws them (painter's order, no depth); the GPU draws them at the next refresh.
  *
@@ -21,8 +21,8 @@
  * writer not recorded) is reported, with the writers' counts; the fills are compared with the game's on CPU frames.
  * NFSPC_ROWS_CHECK=2 (test): every frame is drawn both ways, recorded and into the big picture, so the GPU's picture and
  * the CPU's of the same moment can be compared (render.c: NFSPC_NFS1_SHOT writes both). */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 #include "nfs1_rows.h"
 
 #include <stdio.h>
@@ -44,7 +44,7 @@ static RowsFrame *F;                 /* this frame's rows; NULL: the pass is dro
 static RowsFrame *pending;           /* recorded, waiting for the 2D (render.c compose) */
 static uint32_t big_base, big_pitch, big_h;
 static int check = -1;
-static unsigned n_edge_rows, n_quad_rows, n_lit, n_fill, n_shade, n_blit, n_breaks;
+static unsigned n_edge_rows, n_quad_rows, n_lit, n_fill, n_shade, n_blit;
 
 /* ---- textures: copied into the frame's arena once each */
 enum { TEX_SLOTS = 4096 };
@@ -115,11 +115,6 @@ int nfs1_gpu_bytes(uint32_t dst, const uint8_t *px, int n, int key) {
     return !nfs1_gpu_both;
 }
 
-void nfs1_gpu_break(void) {
-    if (!F) return;
-    rows_gpu_break(F);
-    n_breaks++;
-}
 
 static void row_of(int mode, uint32_t dst, int n, int colour) {
     int32_t x, y;
@@ -168,9 +163,9 @@ void nfs1_gpu_pass_end(void) {
         }
         if (bad) x86_log("[nfs1] gpu check: %zu bytes written outside the rows (x %d-%d, y %d-%d)\n", bad, x0, x1, y0, y1);
         if (++frames % 300 == 0)
-            x86_log("[nfs1] gpu check: a frame: %u rows (%u quad rows, %u past a texture's ends, %u literal, %u fill, %u shade, %u blits), %u breaks, %u arena bytes\n",
-                    F->nrows, n_quad_rows / 300, n_edge_rows / 300, n_lit / 300, n_fill / 300, n_shade / 300, n_blit / 300, n_breaks / 300, F->narena);
-        if (frames % 300 == 0) n_quad_rows = n_edge_rows = n_lit = n_fill = n_shade = n_blit = n_breaks = 0;
+            x86_log("[nfs1] gpu check: a frame: %u rows (%u quad rows, %u past a texture's ends, %u literal, %u fill, %u shade, %u blits), %u arena bytes\n",
+                    F->nrows, n_quad_rows / 300, n_edge_rows / 300, n_lit / 300, n_fill / 300, n_shade / 300, n_blit / 300, F->narena);
+        if (frames % 300 == 0) n_quad_rows = n_edge_rows = n_lit = n_fill = n_shade = n_blit = 0;
     }
     F = NULL;
 }
@@ -245,13 +240,11 @@ void f_0049f13c(X86 *c) {
     uint32_t sp = c->r[ESP];
     uint32_t xl = rd32(sp + 4), xr = rd32(sp + 8);
     int32_t y = (int32_t)rd32(sp + 12), n = (int32_t)rd32(sp + 16);
-    nfs1_gpu_break();
     do {
         int32_t a = (int32_t)rd32(xl), b = (int32_t)rd32(xr);
         if (b - a + 1 > 0) row_of(ROWS_SHADE, row_addr(y) + (uint32_t)a, b - a + 1, 0), n_shade++;
         xl += 4; xr += 4; y++;
     } while (--n > 0);
-    nfs1_gpu_break();
     if (nfs1_gpu_both) { orig_f_0049f13c(c); return; }
     c->r[ESP] = sp + 4;
 }

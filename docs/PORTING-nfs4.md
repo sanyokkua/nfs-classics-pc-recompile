@@ -1,363 +1,300 @@
 # Need for Speed: High Stakes (PC): port log
 
-The 3Dfx path of NFS High Stakes (`nfs4.exe` of VEG's Modern Patch, with EA's THRASH renderer `VOODOO2A.DLL` over
-Glide 3.x) as a native Mac app by static recompilation, on this repo's own x86 lifter and Win32 runtime, with Glide drawn
-on the GPU (the Vulkan layer of the NFS II SE port). Every number is measured on an M1 Pro; unverified items say so.
-Dossier: [RESEARCH-nfs4.md](RESEARCH-nfs4.md) (identity, engine, decision). The CD's executable is
-copy-protected; the port supports the unprotected executable listed in the README. Sections 1-7 were first measured on
-the CD's build; section 8 says what was checked again on `nfs4.exe`.
+Status: version 0.2.0, partly tested. Each problem below has its cause, the fix as it is in the code, and the evidence. What is proven against
+0.1.2 on the Metal renderer is in [section 11](#11-version-020); checks in sections 1 to 10 that are not named there are not
+repeated on 0.2.0. Every number is measured on an M1 Pro; unverified items say so.
+
+The 3Dfx path of NFS High Stakes (`nfs4.exe` of VEG's Modern Patch, with EA's THRASH renderer `VOODOO2A.DLL` over Glide 3.x) runs as a native Mac
+app by static recompilation, on the porting kit's x86 translator and Windows layer, with Glide drawn by Metal.
+Dossier: [RESEARCH-nfs4.md](RESEARCH-nfs4.md) (identity, engine, decision). The installer takes the executable in `games/nfs4/game.json` and
+refuses others.
 
 ## Sources (pinned)
 
 | What | Where | Pin |
 |---|---|---|
-| Lifter | own: `recomp/pe.py`, `recomp/x86scan.py`, `recomp/x86lift.py` | this repo |
-| Runtime | own: `runtime/x86`, `runtime/win32`, `runtime/glide` (Glide 2 and 3 front ends), `runtime/host` | this repo |
+| Translator | the kit's `tools/recomp/` | `kit.lock` |
+| Runtime | the kit's `engine/pc`: `x86`, `win32`, `glide` (Glide 2 and 3 front ends), `host` | `kit.lock` |
 | Game | `nfs4.exe` (VEG's Modern Patch) SHA-1 `42de6dfda4a5f86d7b83474bb4f64af8fa5e1b98`; `drivers/glide3x/voodoo2a.dll` SHA-1 `3696b8e70e460d25cafaa834cabeb37853be1a49`; `eacsnd.dll` SHA-1 `7f34e53aca6c51cd73a56cfe93bea469eef2b8b2` (the disc's) | `games/nfs4/game.json` |
 
-The installer lifts `nfs4.exe` from the player's game folder (the file is not changed); the runtime loads its data,
-imports and resources from it.
-The game picks its renderer by the registry value `Thrash Driver`; `games/nfs4/nfs4.c` sets it to `voodoo2a.dll`.
-VOODOO2A.DLL loads `glide3x.dll` with `LoadLibraryA` and takes every call with `GetProcAddress`: the runtime's Glide 3
-front end.
+The installer translates `nfs4.exe`, `eacsnd.dll` and `voodoo2a.dll` from the player's game folder (the files are not changed); the program loads
+its data, imports and resources from them. `eacsnd.dll` is loaded at `0x10800000` (its own base is the game's, 0x400000), `voodoo2a.dll` at
+`0x10a00000`.
+The game picks its renderer by the registry value `Thrash Driver`; `games/nfs4/nfs4.c` sets it to `voodoo2a.dll`. VOODOO2A.DLL loads
+`glide3x.dll` with `LoadLibraryA` and takes every call with `GetProcAddress`: the port's Glide 3 front end.
 
-## 1. Boot (2026-12-08)
+**Addresses.** The port's addresses are those of `nfs4.exe` (`games/nfs4/addr.h`, `hooks.txt`). Where this log says "CD build", the address is of
+the retail CD's executable, which the port does not take.
+
+## 1. Boot
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Usage box "Invalid argument" at start | the switch parser (0x4f4b70) returns an uninitialised local when there are no switches (on Windows the stack held non-zero data) | hook: no switches is fine (the CD build only; `nfs4.exe` has no such parser, section 8) |
 | "files are corrupted; please re-install", then abort | missing installer registry values: App Paths `Path`, `1.0\instLev`, `SrcDrive`, `Language`, `Variant`; `Thrash Driver`, `D3D Device`, `3D Device Description` | `nfs4.c` `game_setup` writes them (meanings in its comment) |
-| "Please Insert Game Disk" | MCI `cdaudio` open failed (263) | `runtime/win32/win9x_crt.c`: an MCI cdaudio device with a data disc (status ready, media present, 1 track, type other; play fails) |
-| CD check still failing | `FindFirstFileA("D:\NfsHs.exe")` was mapped to the save folder: the mapping read `g[3]` past the string's end | `kernel32.c`: a drive-root name maps to the game folder |
-| glide3x imports missing | VOODOO2A.DLL of NFS4 is a Glide 3 client | `runtime/glide/glide.c`: Glide 3 front end (LOD = 8 - log2, aspect = 3 - aspect3, `grVertexLayout` (XY@0, Z@8, Q@12, PARGB@16, ST0@24 in this game), `grGet`/`grQueryResolutions` in bytes, `grTexDownloadTable(type, data)`, `grLfbWriteRegion` with its pixel-pipeline argument, `grTexDownloadMipMapLevelPartial` data at the first row, fog modes remapped) |
-| R6002 "floating point not loaded" in VOODOO2A.DLL | its `DllMain` (MSVC CRT init) never ran | `module.c`: `win32_module_attach` calls a lifted module's entry once at the game's `LoadLibraryA` |
+| glide3x imports missing | VOODOO2A.DLL of NFS4 is a Glide 3 client | `engine/pc/glide`: Glide 3 front end (LOD = 8 - log2, aspect = 3 - aspect3, `grVertexLayout` (XY@0, Z@8, Q@12, PARGB@16, ST0@24 in this game), `grGet`/`grQueryResolutions` in bytes, `grTexDownloadTable(type, data)`, `grLfbWriteRegion` with its pixel-pipeline argument, `grTexDownloadMipMapLevelPartial` data at the first row, fog modes remapped) |
+| R6002 "floating point not loaded" in VOODOO2A.DLL | its `DllMain` (MSVC CRT init) never ran | `win32_module_attach` calls a translated module's entry once at the game's `LoadLibraryA` |
 | `GetLastActivePopup`, `IsProcessorFeaturePresent`, `dsound.dll` #1, `Ras*`, `lineInitialize` missing | Win32 calls of the game, EACSND and the network code | `win9x_crt.c`, `dsound.c`: no dial-up entries, no modem lines, `DirectSoundCreate` by ordinal |
-| Second start quits silently | the single-instance check (0x555500) compares `GetLastError()` with 183 after `CreateMutexA`; our `CreateMutexA` left the 183 of an earlier `CreateDirectoryA` (existing `SaveData\DB`) | `CreateMutexA` sets the last error to 0 (a new mutex). Before: `ExitProcess` from the CRT exit, no picture; after: the menu (shot) |
-
-NFS1-3 after the shared changes (Glide 3, module attach, CreateMutexA): car logs identical to the base build in their
-scripted races (step positions and hashes; only timestamps differ).
+| `SetProcessAffinityMask`, `GetPrivateProfileSectionA` (thrash.ini's `[ENV]`), `SetDllDirectoryA`, `WinExec` missing | calls of the Modern Patch | added; `WinExec` runs nothing |
+| `voodoo2a.dll` of the Modern Patch loads `c:\nfs\glide3x.dll` by full path | the full path was not taken as the Glide layer | `LoadLibraryA` matches by file name |
+| Second start quits silently | the single-instance check (CD build 0x555500) compares `GetLastError()` with 183 after `CreateMutexA`; our `CreateMutexA` left the 183 of an earlier `CreateDirectoryA` (existing `SaveData\DB`) | `CreateMutexA` sets the last error to 0 for a new mutex |
 
 ## 2. Menus and races
 
-- Main-menu input comes as `WM_KEYDOWN` to the window procedure. The `WH_KEYBOARD` hook (0x548580) only filters system
-  keys; DirectInput is used for the mouse and the joystick (device type 4 enumeration, 80-byte data format).
-- Scripted menu paths must run headless (`NFSPC_HEADLESS=1`): with a window the host mouse moves the menu's selection
-  and the title movie starts later. Taps 1.5-2 s apart; the menu reacts from about 13-18 s after Esc at 5 s.
-- In the Graphics page one key tap moves the selection by half a row (the arrow, then the label).
-- Race on the GPU: 64 game frames a second (64 pictures, but the cars move 32 times a second: section 9) at 1x, 3x (1920x1440) and 4x (2560x1920), 3,300-4,200 triangles and about
-  300 draws a frame, 0.07 ms to record a frame (`NFSPC_FPS_LOG`, `NFSPC_GLIDE_STATS`, windowed, 2026-12-08).
-- Sound: menu music and race sound reach the speakers (`NFSPC_WAV`). Observed: samples at full scale (clipping) for
-  about 8 s around the race start (562-2,567 clipped samples a second): already in the game's own mix (section 9).
+- Main-menu input comes as `WM_KEYDOWN` to the window procedure. The `WH_KEYBOARD` hook (CD build 0x548580) only filters system keys;
+  DirectInput is used for the mouse and the joystick (device type 4 enumeration, 80-byte data format).
+- Scripted menu paths run with `NFSPC_HEADLESS=1`: with a window the host mouse moves the menu's selection and the title movie starts later.
+  In the Graphics page one key tap moves the selection by half a row (the arrow, then the label). On a setup screen Left moves along the bottom
+  buttons and Up wraps from the list to them; Hot Pursuit needs four Lefts to reach RACE, a single race two.
+- **A script that is timed in seconds loses taps.** The menus run at the pace of the game's start-up (intro movie, loading screens that present
+  almost no frames), so a cold disk cache or a busy Mac delays them. `NFSPC_KEYS` takes `F<n>` steps, timed by presented frames: 3 of 3 parallel
+  runs then reached the race. No `WM_KEYDOWN` is lost (`NFSPC_KEYS_LOG`). Players are not affected.
+- Driven from the main menu to the race by script and checked by shots (Celtic Ruins): single race, Hot Pursuit (race with police), split screen
+  (both halves with their own HUD, standings and map).
+- Other tracks by script: not reached. The keyboard does not move the selection into the setup list reliably (with no window the menu pointer rests
+  on a row and Enter acts there), and the mouse reaches the game as DirectInput deltas, which the test input does not drive. The race settings are in
+  `config.dat` (0xFF0: race type, 0 single race, 3 Hot Pursuit; 0xFEC is the `GetTickCount` value at saving, not a checksum); the track field was
+  not found (bytes 0xF90, 0xF98, 0xF9C, 0xFA0 changed: still Celtic Ruins).
 
-## 3. Resolution and widescreen
+## 3. Resolution and Screen Size (games/nfs4/render.c)
 
-- The game's Screen Size list comes from VOODOO2A's mode table (40-byte entries: width, height, depth, flags,
-  colour buffers, aux buffers). The game keeps a mode only if it is 4:3 (3·w = 4·h), 15/16-bit (32 only without
-  the 3D flag), has enough buffers for the triple-buffer option and fits the frame memory (0x516b90). With the
-  runtime's answers it builds 5 modes, but the Screen Size row stays disabled on the Graphics page (its menu entry in
-  `DATA\MENUS\GRAPHICS.MNU` has `EnableForDemo=0`, `EnableForE3Demo=0`; cause of the disabling not found). The
-  picture size is therefore the port's Resolution row (1x-4x on the Glide layer); the game keeps 640x480 coordinates.
-- Wide Screen is the game's flag 0x7bd9ac (graphics block 0x7bd96c, saved in `config.dat`), on by default: it
-  letterboxes the race (shot at 3x: black bands above and below the 3D view).
-- The port turns Wide Screen into 16:9 (section 4).
+- The game's Screen Size list comes from VOODOO2A's mode table (40-byte entries: width, height, depth, flags, colour buffers, aux buffers). The game
+  keeps a mode only if it is 4:3 (3·w = 4·h), 15/16-bit (32 only without the 3D flag), has enough buffers for the triple-buffer option and fits the
+  frame memory (CD build 0x516b90). With the port's answers it builds 5 modes.
+- The port's pictures are built on 640 x 480 game units (the wide picture, the HUD, the clip) and scaled by **Resolution Scale** (1x to 4x); the game
+  keeps 640 x 480 coordinates. The Modern Patch enables the Screen Size row, and a larger mode gave a 4:3 race with pale bars. The hook on the race's
+  mode choice (0x487840) gives the 640 x 480 mode of the same depth and puts the game's setting back to that entry, so the row and `config.dat` show
+  640 x 480. The list is at 0x727524 (count, then 0x114-byte entries, first word the mode number); the pointer to VOODOO2A's `THRASH_about` is at
+  0x9e801c (+0x3c mode count, +0x40 mode table).
+- Evidence: with Screen Size 1600 x 1200, one `grSstWinOpen 640 x 480`, the race widened to 854 x 480 at 1x, and at race step 200 the game's Screen
+  Size index is 0.
+- Screen Size row of the CD build: drawn but skipped by keyboard navigation. Ruled out: `EnableForDemo` in `DATA\MENUS\GRAPHICS.MNU`, the row's
+  priority, the mode list count. The graphics handler table (CD build 0x5b0b5c) has no handler for the row, so its disabled bit (widget byte +8,
+  bit 0) is set somewhere in the generic menu code. Cause not found.
 
-## 4. 16:9 in races (games/nfs4/render.c, 2026-12-08)
+## 4. 16:9 and 16:10 in races (games/nfs4/render.c)
 
-- With Wide Screen on, the game makes the race view 640 x 320 (0x516090: view height = width / 2), opens that
-  letterbox over the race's first 128 steps (0x515fd0), draws black bars (0x5163c0), zooms the view size (0x516450)
-  and widens the camera by 15 degrees (0x534e60: 90, +15 when wide). These five run with the flag read as 0, so the
-  race keeps its full 4:3 view.
-- The 4:3 view is then made 16:9 as in NFS III: the projection (0x453740, stdcall x0, y0, w, h, fov h, fov v, flip)
-  for the main view (0, 0, 640 x 480, not split screen) gets its centre x (0x67af98) moved right by EXT = (853.3 - 640)
-  / 2, the clip rectangle (0x453690) is EXT wider on each side, and the Glide layer moves the perspective vertices back
-  by EXT while a view's 3D part is drawn (0x50dd10). The focal length is unchanged: the same vertical view, more road to
-  the sides. The framebuffer is 16:9 (854 x 480 at 1x); menus and movies stay 4:3 in the middle.
-- Bug: HUD in the wrong place in 16:9. Every NFS4 vertex, HUD included, is "perspective" (q != 1), so the shift hit the
-  HUD as well. First fix: the HUD (0x4cd3e0, drawn inside the 3D part) unshifted. Then the map sat right, but the
-  LAP and TIME panels were moved EXT to the right: they are placed through the projection centre. Shifting the map
-  function 0x4da790 fixed the panels but moved the map's route to the left. The caller trace (`NFSPC_GLIDE_CALLERS`,
-  made to read Glide 3 vertex layouts for this) and a render trace of one frame (3D part, projections, HUD, map) showed
-  the HUD is drawn after the last projection, inside the 3D part, with the centre still moved. Fix: during the HUD the
-  centre is put back to its 4:3 value and the shift is off. Evidence: headless shots at 1x, race clock 0:12: in 16:9
-  the map (route inside its frame), LAP, TIME, damage, standings and gauges sit where they sit in 4:3, inside the
-  middle 4:3 area.
-- The overlay's Aspect row is the game's flag (and its menu copy 0x722748, and config.dat offset 0x158); proven in
-  [settings-audit-nfs4.md](settings-audit-nfs4.md).
+- Wide Screen is the game's own flag (0x7c3d5c, in the graphics block 0x7c3d1c that `config.dat` saves at offset 0x158; the menus edit a copy of the
+  block at 0x728ab8). The game's defaults turn it on. With it on, the game makes the race view 640 x 320 (view height = width / 2), opens that
+  letterbox over the race's first 128 steps, draws black bars, zooms the view size and widens the camera by 15 degrees (90, +15 when wide). These
+  five routines (0x519890, 0x5197d0, 0x519bc0, 0x519c50, 0x539e10) run with the flag read as 0, so the race keeps its full 4:3 view.
+- The 4:3 view is then made wide: the projection (0x453f10, stdcall x0, y0, w, h, fov h, fov v, flip) of a full-width view (x 0, width 640,
+  height 480) gets its centre x (0x680f98) moved right by EXT, the clip rectangle (0x453e60) is EXT wider on each side, and the Glide layer moves
+  the perspective vertices back by EXT while a view's 3D part is drawn (0x510e30). EXT = (854 - 640) / 2 for 16:9, (768 - 640) / 2 for 16:10. The
+  focal length is unchanged: the same vertical view, more road to the sides. The framebuffer is 854 x 480 or 768 x 480 at 1x; menus and movies stay
+  4:3 in the middle.
+- **HUD in the wrong place.** Every NFS4 vertex, HUD included, is "perspective" (q != 1), so the shift hit the HUD; the HUD is drawn after the last
+  projection, inside the 3D part, and its LAP and TIME panels and map are placed through the projection centre. Fix: during the HUD (0x4cf3c0) the
+  centre is put back to its 4:3 value and the shift is off. Evidence: in 16:9 the map (route inside its frame), LAP, TIME, damage, standings and
+  gauges sit where they sit in 4:3, inside the middle 4:3 area. Lesson: trace the order of 3D part, projections, HUD and map in one frame
+  (`NFSPC_RENDER_TRACE`, `NFSPC_GLIDE_CALLERS`).
+- The HUD is the only unshifted wrapper: neither it nor the 3D part reaches itself or the other through direct calls; the HUD reaches the clip
+  rectangle, which does not touch the shift, and not the projection. The in-car dashboard and wheel are 3D and widen with the view. The game culls in
+  640 x 480 units, and the added side bands show the scenery.
+- **Split screen** projects each half as a full 640 x 480 view moved 120 up or down (`0 -120 640 x 480`, `0 120 640 x 480`) and clips it to its half
+  (`0 0 640 240`, `0 240 640 480`). Every full-width view is widened, whatever its y; each half's HUD stays in the middle. Split screen is at
+  0x7c4bec == 1; the game ignores Wide Screen there.
+- **Menus cut at framebuffer x 640 in wide shapes.** The game calls `grClipWindow(0, 0, 640, 480)` only at start, while the framebuffer is still 640
+  wide. Fix: the Glide layer keeps the game's clip window and maps it again when the framebuffer changes size.
+- **Aspect Ratio row.** It reads and writes the game's flag, its menu copy and `config.dat`, so the game's Options > Graphics > Wide Screen and the
+  row never disagree. Off is 4:3; On is the wide shape last picked in the row, kept in `wide_shape.ini` in the save folder (no file: 16:9).
+  `NFSPC_WIDE=2` forces 16:10 for tests.
 
-## 5. The simulation is the same in every setting (games/nfs4/simtest.c)
+## 5. A repeatable race (games/nfs4/simtest.c)
 
-- Race loop 0x518660, race step 0x517b70 (64 a second, counter 0x84e11c), input sampler 0x4dd090 (32 ticks a
-  second, 0x814608). Race-timed keys (`NFSPC_KEYS` / `NFSPC_PAD` `R<seconds>`) are timed by the sampler's ticks, so a
-  script gives the same input at the same step at every picture size.
-- `NFSPC_SIMLOG=1` logs every 100 steps the player's car (pointer list 0x65ba88, cars 0xad4 bytes): its position
-  (floats at +8, +0xc, +0x10) and an FNV-1a hash of its first 0x900 bytes. Runs at the same setting differ only in
-  +0x908..+0x9bb (a random shake, a float, a handle), so those are left out.
-- Script: the race keys, gas from race second 3, left 12-13 s, right 20-21 s. Positions are identical for steps
-  0-2800 at 1x 4:3, 3x 4:3, 1x 16:9 and 3x 16:9 (2026-12-08). The hash differs at one step (700 or 800) between runs
-  even at the same setting; the next steps agree again.
-- A script with gas only diverges at about step 1200 between runs of the same setting (contact with opponents, whose
-  places differ run to run), so the identity test steers away from them.
+- Race loop 0x51c6d0, race step 0x51bbe0 (64 a second, counter 0x853b5c), input sampler 0x4df090 (32 ticks a second, counter 0x81a9b8). Race-timed
+  keys (`NFSPC_KEYS` / `NFSPC_PAD` `R<seconds>`) are timed by the sampler's ticks, so a script gives the same input at the same step at every picture
+  size.
+- `NFSPC_SIMLOG=1` logs every 100 steps (2: every step) the player's car (pointer list 0x661a88, cars 0xad4 bytes): its position (floats at +8, +0xc,
+  +0x10), an FNV-1a hash of its first 0x900 bytes and one of all cars' positions. Runs differ only after that, in +0x908..+0x9bb (a random shake, a
+  float, a handle), so those bytes are left out of the hash.
+- **With the real clock two runs can part** (seen at step 773 on a busy Mac): the race clock is a timer thread. `NFSPC_TEST_LOCKSTEP=1` takes the
+  game's 128 Hz timer routine (0x459e10) out of the timer's list (0x9e6ce0, 8 routines, run at 0x5486c0) during a race and sets the counts it keeps
+  (0x6813ac 128 Hz, 0x6813b0 64 Hz, 0x6813b4 32 Hz, 0x6813bc) to fixed values; after each race picture (0x5113e0) the game's thread counts one 32 Hz
+  tick and samples the controls, as the input thread (0x459dd0) does. The random seed (0x503ef0, `GetTickCount`) is fixed,
+  so opponents, colours and sky are the same. After a scripted key the race stands 0.2 s, because the game takes keys from window messages in another
+  thread and a key could count one tick late. It proves the simulation, not the pacing.
+- A script with gas only meets the opponents at about step 1200; without the lockstep clock their places differ from run to run, so a script steers
+  away from them.
 
-## 6. Controls
+## 6. Controls and written files
 
-- Player 1's 19 controls are dwords at 0x7be374 (player 2's at 0x7be3c0), the NFS III encoding: `04 <scan> 00 <char>`
-  key, `02 <button> 00 j0` button of joystick j, `01 <b> <a> <axis | j << 4>` axis. Slots, from the keyboard defaults
-  and the Controls menu texts: 0 steer right, 1 steer left, 2 gas, 3 brake, 4 handbrake, 5/6 shift up/down, 7 camera,
-  8 horn (siren), 9 look behind, 10 reset, 11 key S, 12 lights, 13-18 keys , . N W J K (11 and 13-18 are not in the
-  Controls menu).
-- 0x4de360 sets the defaults (no config.dat; eax 0 player 1, 1 player 2): the keyboard, or with a joystick the game's
-  preset (device types at 0x7bdad8, 0x88 bytes each), which for our pad steers, accelerates and brakes with the left
-  stick and puts lights on Start (our Esc). The hook gives player 1 with a pad the layout of the other ports: RT gas,
-  LT brake, A handbrake, RB/LB shift, Y camera, X look behind, left stick press horn, right stick press lights, Back
-  reset. The game's Options > Controls changes it and config.dat keeps it.
-- Tested with the virtual pad (`NFSPC_PAD`, fresh save folder): the log line, the 13 slots read back
-  (`NFSPC_WATCH`); in the race RT from second 3 drives the car (step 1200: 75 units further than with no input), the
-  stick at second 12 changes the path from step ~800, LT at second 14 stops the car (step 1100 on: still), Y switches
-  the cockpit view to the chase camera (shot).
-- Menus: A = Enter, B and Start = Esc, the d-pad = the arrow keys (`host_pad_key`), as in the other ports.
+- Player 1's 19 controls are dwords at 0x7c4724 (CD build 0x7be374, player 2's at 0x7be3c0), the NFS III encoding: `04 <scan> 00 <char>` key,
+  `02 <button> 00 j0` button of joystick j, `01 <b> <a> <axis | j << 4>` axis. Slots, from the keyboard defaults and the Controls menu texts: 0 steer
+  right, 1 steer left, 2 gas, 3 brake, 4 handbrake, 5/6 shift up/down, 7 camera, 8 horn (siren), 9 look behind, 10 reset, 11 key S, 12 lights,
+  13-18 keys , . N W J K (11 and 13-18 are not in the Controls menu).
+- The routine at 0x4e0360 sets the defaults (with no `config.dat`; eax 0 player 1, 1 player 2): the keyboard, or with a joystick one of the game's
+  presets, which for our pad steers, accelerates and brakes with the left stick and puts lights on Start (our Esc). The hook gives player 1 with a pad
+  the layout of the other ports: RT gas, LT brake, A handbrake, RB/LB shift, Y camera, X look behind, left stick press horn, right stick press
+  lights, Back reset. The game's Options > Controls changes it and `config.dat` keeps it.
+- Evidence (virtual pad `NFSPC_PAD`, fresh save folder): the 13 slots read back (`NFSPC_WATCH`); RT drives the car, the stick changes the path, LT
+  stops it, Y switches the cockpit view to the chase camera.
+- In menus: A = Enter, B and Start = Esc, the d-pad = the arrow keys. The pause menu takes keys, so the pad's Start and d-pad work in it.
+- **Written files.** Every file the game opens for writing is in `SaveData` of the install folder (`config.dat`, `carspecs\player1.spc` and
+  `player2.spc`, the five `DB\*.CDB` files), which goes to the save folder. Nothing is written on the CD (`D:`) or in a game data folder, so NFS4
+  needs no `game_cd_dirs` entry.
 
-## Files the game writes (the `game_cd_dirs` check)
+## 7. The game's graphics settings
 
-- `NFSPC_TRACE_API=1`, fresh save folder, menus and a race (2026-12-08): every write-open goes to the install folder's
-  `SaveData` (`C:\NFS\SaveData`: `config.dat`, `carspecs\player1.spc` and `player2.spc`, the five `DB\*.CDB`
-  files), which the runtime puts in the save folder. Nothing opens a file for writing on the CD (`D:`) or in a game
-  data folder, so NFS4 needs no `game_cd_dirs` entry (NFS SE needs one for its `simdata` trap).
+The block is at 0x7c3d1c, at offset 0x118 of `config.dat` (the file is 0x18a4 bytes from 0x7c3c04).
 
-## 7. Installer and release checks
+- **New players got the lowest details.** The game picks them by processor class from features counted with `cpuid`, which it does not find here, so
+  every Mac was class 0 of 0..4: flat sky, no clouds, View Distance Close. Seven values at block offsets +0x10, 18, 1c, 20, 24, 28, 30: class 0 has
+  2 0 0 3 2 2 0, class 4 has 0 1 1 1 0 0 1. A hook on the defaults (0x4c2440) writes class 4's values; the class itself stays, the game reads it in
+  two other places. The class tables are at 0x5b9be0 to 0x5b9c50, the feature count at 0x565d80. `raise_details()` does the same once to a `config.dat` that has all seven low values, and leaves `details_raised.txt` in the save
+  folder. Evidence: a first start and an untouched low save of 0.1.2 are raised; the same save set low again and a mixed one are kept. One race
+  with low and with high details, 1,491 steps: position, car, tick and all cars equal.
+- **View Distance** is block +0x20 (0x7c3d3c; 0 Full, 1 Far, 2 Medium, 3 Close; text ids 750..747). The Modern Patch's defaults (0x4c1ce3) and the
+  top class (table 0x5b9be0: 3, 3, 2, 1, 1) both mean Far. Full at race step 1200: 4,965 triangles against 3,805 at
+  Far (+30 %), 2.6 % of pixels changed, car positions the same. The speed cost of Full is not measured; the port's default is Far.
+- **Advanced Graphics rows**, one `config.dat` word changed per run, race frozen at step 1000:
 
-- game.json: `exe` is `nfs4.exe` of VEG's Modern Patch (SHA-1 checked) with its modules (section 8). The CD's
-  `NFSHS.ICD` is copy-protected: the importer recognises it by its SHA-1 only to refuse it with a message (exit 7).
-  Support for it is removed from the public release (2026-12-09).
-- The first two scripted runs right after an install lost menu taps and ended in the network menu; later runs of the
-  same app reached the race (a cold disk cache slows the first menus; section 9).
+| Row (config.dat) | What it does | Port change |
+|---|---|---|
+| Fog (0x12c) | off removes the game's fog (no `grFogMode 2` calls; 2,982 with it on): the distance is clear instead of hazy | none |
+| Z Buffer (0x144) | off changes nothing visible; the game sets the same depth modes (`grDepthBufferFunction` counts equal) | none |
+| Triple Buffer (0x150) | on, the game quit at start ("AMF=5 screen.c(563)"): the mode search (0x51a530) wants 2 + 1 colour buffers and VOODOO2A's modes have 2. The game's own default is off | a hook keeps the word at 0 before the search (log line "Triple Buffer on: kept off"); the race then runs and looks like the default |
+| Headlights (Projected or Vertex) | no difference by day; a night race was not reached by script | none; not verified at night |
+| Perspective | greyed in the game's menu: the software renderer only | none |
 
-## 8. The supported build: VEG's Modern Patch (2026-12-08)
+## 8. The supported build: VEG's Modern Patch
 
-- A player's installed copy may be patched. The one seen (the owner's unpacked copy) is VEG's NFS4 Modern Patch:
-  `nfs4.exe` SHA-1 `42de6dfda4a5f86d7b83474bb4f64af8fa5e1b98`, relinked 2016-05-11 from the 4.50 code base with no copy
-  protection, `nfs4.ini` (language, `ThrashDriver`, `NoMovies`), renderers in `drivers\<name>\` (`glide3x` and
-  `nglide` hold the same `voodoo2a.dll`, SHA-1 `3696b8e70e460d25cafaa834cabeb37853be1a49`; the folder's `glide3x.dll`
-  and dgVoodoo are never used: the runtime is the Glide layer). The data are the retail ones (`data\`, lower case).
-- Its code is 0x5c00 bytes longer than the CD build's, so every address moved. `games/nfs4/addr.h` holds its addresses:
-  functions found by matching each CD-build function's bytes (relocated and branch operands masked; 5,015 of 6,027 functions
-  matched once), data read from the relocations at the same places in the matched hooked functions. The 13 hooked
-  functions are the same code in both (masked compare; the race loop differs in one assert line number). The CD
-  build's start-up switch parser does not exist there (the patch rewrote the start-up), so that hook is not needed.
-- game.json names the build: its `exe`, `exe_sha1` and `modules` (paths inside the game folder); `hooks.txt` and
-  `addr.h` hold its addresses (2026-12-09; before, it was a variant with its own hooks file and define, compiled
-  with the same code). The installer picks the build by the executable in the player's copy (`mac/game_variant.py`);
-  import, build and the "installed" check all use it.
-- Boot bugs on the way: `SetProcessAffinityMask`, `GetPrivateProfileSectionA` (thrash.ini's `[ENV]`), `SetDllDirectoryA`
-  and `WinExec` missing (added; WinExec runs nothing); its `voodoo2a.dll` loads `c:\nfs\glide3x.dll` by full path,
-  which the runtime did not take as its Glide layer (LoadLibraryA now matches by file name).
-- Checked (dev build, headless): intro movie, menus, a race at 1x in 16:9 with the HUD in the middle 4:3 area (shot),
-  car log, pad (log line; RT drives, LT stops the car).
-- From the DMG (test PASS, 115 files), in a throwaway HOME: the Modern Patch folder installs in 58 s (exit 0). The
-  installed app's car log (3x 4:3, the steering script) have the same positions as
-  their dev builds through step 2800, and the race shots are right. The first DMG build failed the Modern Patch build
-  at the link: the variant's `-D` never reached the compile jobs (bash exports no arrays); fixed in build_game.sh.
-- Not supported: other builds of the executable (their SHA-1 is refused with a message); each needs its own
-  address table. The unpacked copy has no `NFSHS.ICO`, so its app gets no icon.
+- The supported copy is an installed game with VEG's NFS4 Modern Patch: `nfs4.exe` SHA-1 `42de6dfda4a5f86d7b83474bb4f64af8fa5e1b98`, relinked
+  2016 from the 4.50 code base, `nfs4.ini` (language, `ThrashDriver`, `NoMovies`), renderers in `drivers\<name>\` (`glide3x` and `nglide` hold the
+  same `voodoo2a.dll`; the folder's `glide3x.dll` and dgVoodoo are not used). The data are the retail ones (`data\`, lower case).
+- Its code is 0x5c00 bytes longer than the CD build's, so every address differs. Functions were found by matching each CD-build function's bytes
+  (relocated and branch operands masked; 5,015 of 6,027 functions matched once), data by the relocations at the same places in the matched hooked
+  functions. The hooked functions are the same code in both (the race loop differs in one assert line number).
+- The CD build's switch parser (0x4f4b70) returns an uninitialised local when there are no switches; the Modern Patch rewrote the start-up and has no
+  such parser.
+- The same places in both builds. Comments in `games/nfs4/` may quote the CD build's address:
 
-## Remaster rows (shared runtime, 2026-12-08)
+| What | CD build | `nfs4.exe` |
+|---|---|---|
+| Race loop, race step, step counter | 0x518660, 0x517b70, 0x84e11c | 0x51c6d0, 0x51bbe0, 0x853b5c |
+| Input sampler, its tick | 0x4dd090, 0x814608 | 0x4df090, 0x81a9b8 |
+| Race picture, pace clock | 0x50e2c0, 0x5b84ac | 0x5113e0, 0x5bf268 |
+| Projection, clip rectangle | 0x453740, 0x453690 | 0x453f10, 0x453e60 |
+| 3D part, HUD | 0x50dd10, 0x4cd3e0 | 0x510e30, 0x4cf3c0 |
+| Letterbox: view rectangles, opening, bars, zoom, field of view | 0x516090, 0x515fd0, 0x5163c0, 0x516450, 0x534e60 | 0x519890, 0x5197d0, 0x519bc0, 0x519c50, 0x539e10 |
+| Graphics block, Wide Screen flag, menu copy | 0x7bd96c, 0x7bd9ac, 0x722708 | 0x7c3d1c, 0x7c3d5c, 0x728ab8 |
+| Screen Size setting, mode list | 0x7bd970, 0x721174 | 0x7c3d20, 0x727524 |
+| Race video mode, mode search | 0x485d60, 0x516d30 | 0x487840, 0x51a530 |
+| Default controls, player 1's controls | 0x4de360, 0x7be374 | 0x4e0360, 0x7c4724 |
+| Cars, projection centre x, split screen | 0x65ba88, 0x67af98, 0x7be83c | 0x661a88, 0x680f98, 0x7c4bec |
 
-Details and proofs: [remaster-runtime.md](remaster-runtime.md). Controls remap (W as Up works in menus and in the race), pad hot-unplug and rumble, Anisotropic Filtering, MSAA, Cut-out
-Edges, the presets, and Skip Intro Movies (EATUMBLE.MAD, NFSTITLE.MAD: main menu at 7 s). Not verified: a night track
-with the effects; rumble felt on a real pad; Skip Intro through a race.
+- `game.json` names the build (`exe`, `exe_sha1`, `modules` as paths inside the game folder). Other executables are refused; each needs its own
+  address table.
+- The app's icon is made from the game's `NFSHS.ICO`; the copy seen has none, so its app gets no icon.
 
-## 9. Remaster work (2026-12-08, branch feat/nfs4-remaster)
+## 9. Race frame rate, speed and sound
 
-### 16:10 next to 16:9 (games/nfs4/render.c)
+**Picture rate.** The race runs 64 steps a second in pairs: two steps at each tick of a 32 Hz clock (0x5bf268; CD build 0x5b84ac; steps run in
+0x853b34). The race loop then draws the race picture (0x5113e0) and draws the same state again until the next tick. So the cars and the camera move
+32 times a second, however many pictures are drawn. A view's camera is set at the start of its 3D part (0x4cd4a0) in the view at 0x828fe8
+(position +8, matrix +0x14). Measured: 64 pictures a second in a scripted race, at 1x, 3x and 4x, 3,300-4,200 triangles and about 300 draws a
+frame; 61 to 116 (75 readings, median 94) in a race driven at 4x (`NFSPC_FPS_LOG`, `NFSPC_GLIDE_STATS`, in a window).
 
-- The Aspect row offers 4:3, 16:10 and 16:9. The game's own Wide Screen flag stays the switch: Off is 4:3, On is the
-  wide shape last picked in the Aspect row, kept in `wide_shape.ini` in the save folder (no file: 16:9). So the game's
-  Options > Graphics > Wide Screen and the overlay never disagree, as in NFS III.
-- 16:10 is the same Hor+ widening with EXT = (768 - 640) / 2: the framebuffer is 768 x 480 at 1x, the HUD stays in the
-  middle 640 x 480 (shot: the LAP panel at x 64 + its 4:3 place). `NFSPC_WIDE=2` forces 16:10 for tests.
-- Evidence: car positions at 16:9 are still identical to the reference through step 2300 (the float EXT is computed
-  as before); the 16:10 race shot is 768 x 480 with the HUD in the middle 640.
+**Speed with many transparent surfaces.** At 4x full screen one race fell to about 30 pictures a second twice: the graphics chip took 25 to 50 ms a
+picture, with 6 to 14 screens of blended surfaces against 3 elsewhere. Cause: the fragment function read the drawing settings for every pixel. Fix:
+it is compiled before the menu for each setting in `games/nfs4/glide_settings.h`; a setting that is not in the list is drawn with the general
+function and named in the log. The same race, before and after:
 
-### Split screen in 16:9 / 16:10
+| | Before | After |
+|---|---|---|
+| First fall, median (lowest) | 29.9 (15.8) | 58.3 (33.8) |
+| Second fall, median (lowest) | 29.8 (21.4) | 54.8 (43.4) |
+| Rest of the race, median | 55.9 | 91.0 |
 
-- Split screen projects each half as a full 640 x 480 view moved 120 up or down (`0 -120 640 x 480`,
-  `0 120 640 x 480`) and clips it to its half (`0 0 640 240`, `0 240 640 480`; `NFSPC_RENDER_TRACE`). The first 16:9
-  code widened only a view at (0, 0), so split screen stayed a 4:3 picture in the middle with pale bands at the sides.
-  Now every full-width view is widened the same way; each half's HUD stays in the middle as in one-player races.
-- Evidence: shots of the split race at 16:9 (854 x 480) and 16:10 (768 x 480): both halves fill the width, each HUD
-  in the middle 4:3 area. One-player car log unchanged: two runs of the build before and two after (gas only, 16:9,
-  run together) have the same positions through step 2300.
+Twelve pictures at fixed race moments and 65,765 steps are equal in both. The speed still falls below 60 in such places at 4x.
 
-### Menu taps lost right after install (cause found)
+**Straight edges in smoke and dust.** Smoke and dust behind the car end in straight horizontal edges near the ground. 0.1.2 draws them the same: at
+steps 600, 900 and 1200, 3x 16:9, both drawing on the CPU, 0 of 3,686,400 pixels differ. The game's own look.
 
-- Reproduced with the scripted menu path: runs started together on a busy machine ended in the wrong menu. Cause: the
-  script was timed in wall-clock seconds, while the game's menus run at the pace of its own start-up (intro movie,
-  loading screens that present almost no frames). A cold disk cache or a loaded machine delays the menus, so taps landed
-  before the menu was ready or on the wrong screen. No `WM_KEYDOWN` was lost (`NFSPC_KEYS_LOG` logs every key at its
-  frame and time).
-- Fix (test hook only; players were never affected): `NFSPC_KEYS` takes `F<n>` steps, timed by presented frames, so a
-  script follows the game's pace. 3 of 3 parallel runs then reached the race on a loaded machine; with wall-clock taps the parallel runs had ended in other menus.
+**Clipping around the race start** (562 to 2,567 clipped samples a second in one run, 64 to 2,844 in another, for about 8 s): the game has one
+DirectSound buffer, EACSND's own software mix, and the samples are already full scale in the data written into it. The port's mixer adds none. Not
+changed; not compared on Windows; a lower in-game volume may help (not measured).
 
-### Race frame rate (games/nfs4/fps60.c, off by default)
+## 10. Settings menu and picture rows
 
-- The race runs 64 steps a second but in pairs, two steps at each tick of a 32 Hz clock (0x5b84ac); the race loop then
-  draws the same state until the next tick. The cars and the camera therefore move 32 times a second although 64
-  pictures are presented.
-- The row "Race frame rate" (Original / 60 / 120, key `race_fps`) blends the cars and the camera between the last two
-  ticks for the pictures in between, as in NFS II SE. After each blended picture every changed word is written back,
-  so the steps never see a blended value.
+The rows and their proof: [settings-audit-nfs4.md](settings-audit-nfs4.md). What every game gets (controls remap, a controller that goes away,
+vibration, extra Glide rows, effects): [remaster-runtime.md](remaster-runtime.md).
 
-Rework (2026-12-09, branch fix/nfs4-res-fps60). The first version showed cars vanishing for a picture, cars out of line
-with the road, and x-jumps. Causes and fixes:
+- **Skip Logo Movies** leaves out `EATUMBLE.MAD` and `NFSTITLE.MAD` from the next start: main menu at about 7 s. Not verified through a race.
+- Vibration is felt with a PS4 controller over Bluetooth.
+- **Car window tint missing with Cut-out Edges on Smooth.** The smooth outline was cut at half of full alpha, which removed half transparent texels.
+  The outline is now measured between the alpha of a hole and of a full texel of the same texture, so a half transparent one keeps it
+  (`engine/pc/glide`). No before and after picture of the windows is recorded here.
+- Not verified: the effect rows on a night track.
 
-- The race picture function (0x50e2c0, Modern Patch 0x5113e0) swaps first, then draws: what one call draws is shown by
-  the next call's `grBufferSwap`. Hiding "the picture of a new tick" and checking a blended picture must therefore act
-  on the next call. fps60.c keeps the kind of the pending picture (real, real-hidden, blended) and applies hide and the
-  triangle-count check (`glide_frame_check`, runtime/glide) at the swap that shows it.
-- The camera: blending the game's camera records was overwritten by the picture. The picture builds the view at
-  0x8237c0 (Modern Patch 0x828fe8: position +8, rotation +0x14, -(R·pos) +0x38, transposed rotation +0x44), then
-  0x4cb4c0 (Modern Patch 0x4cd4a0) derives the world's matrices from it; cars are drawn with the view itself. The blend
-  (lerp of the position, slerp of the rotation, both derived parts rebuilt) is written in a hook on 0x4cb4c0 before it
-  runs; written after it, the world used the game's camera and the cars ours.
-- Camera cuts (no blend for that tick): the camera moves more than 30 units, turns more than 60 degrees, or its offset
-  from the player's car changes by more than 2 units.
-- Car records (0xad4 bytes): the position item is always taken at +8 (a window found at +4 left z out: x-jumps). Other
-  vectors are blended only if within 16 units (Euclidean) of the car at both ticks and not of unit length: unit vectors
-  near the world origin passed a per-axis test and were lerped, which darkened the car every other picture. The body
-  corners (+0x2f0, stride 0x50, four) also place the shadow and are blended. The drawing writes into the record (e.g.
-  +0x904), so the whole record is saved before and put back after a blended picture.
-- A tick whose pictures do not fit holds Original for a second; the flag that starts the hold is now cleared when used
-  (it had held Original for good).
+## 11. Version 0.2.0
 
-Evidence (2026-12-09, Apple M1 Pro, headless, Celtic Ruins, the scripted race, every presented picture analysed for the
-player's car: "vanish" = car missing, "x-jump" = car's centre jumps sideways and back, "out of line" = car's rows off the
-road line, "dark" = car about 25 % darker for one picture):
+The translator, the Windows layer, Glide, the Mac host and the settings menu come from the kit (`kit.lock`); Glide is drawn by Metal. The translation
+has 6,065 functions of `nfs4.exe`, 221 of `eacsnd.dll` and 449 of `voodoo2a.dll`.
 
-| Build | Mode | Pictures | Vanish | X-jump | Out of line | Dark |
-|---|---|---|---|---|---|---|
-| retail | Original | 1,900 | 0 | 1 | 0 | 0 |
-| retail | 60 | 1,102 | 0 | 0 | 0 | 0 |
-| retail | 120 | 1,202 | 0 | 0 | 0 | 2 |
-| Modern Patch | Original | 800 | 0 | 3 | 0 | 0 |
-| Modern Patch | 60 | 802 | 0 | 1 | 0 | 3 |
-| Modern Patch | 120 | 1,202 | 0 | 0 | 0 | 3 |
+**The simulation equals 0.1.2.** One scripted race with gas and turns, 4,001 steps, lockstep; the positions of all 8 cars and the player's place in
+every step against 0.1.2 with its Frame Rate at Original:
 
-- The x-jumps in Original are the game's own (contact with opponents).
-- Car log (`NFSPC_SIMLOG=1`, positions of every car): identical to Original through step 4,500 at 60 and 3,900 at 120
-  (retail), 3,600 and 3,100 (Modern Patch), the end of each run. The write-back check reports 0 records not put back.
-- `NFSPC_FPS60_ALPHA=0`: each blended picture equals the tick's picture (difference 0.0): the blend adds no offset.
-- Left: the "dark" pictures at 120 (and Modern Patch 60): from the body-corner items; leaving them unblended detaches
-  the shadow, so they stay blended. Windowed GPU pacing not re-measured after the rework. Hence still off by default.
+| Run | Equal steps |
+|---|---|
+| 0.1.2 again | 4,001 of 4,001 |
+| this version | 4,001 of 4,001 |
+| this version, 16:9 | 4,001 of 4,001 |
+| 0.1.2, 16:9 | 4,001 of 4,001 |
 
-Pause at 60/120 (fixed 2026-12-09, branch fix/nfs4-pause-fps60): the pause menu did not show; the screen kept the
-last race picture. While the steps stood still, the "same steps again" branch kept skipping the game's picture
-function, which also draws the pause menu. Now, when the steps have stood still for more than three ticks, the game
-draws its own pictures until they move, then blending starts afresh (as NFS II SE does). Evidence (headless, Esc at
-48 s and 56 s): the pause menu at 52 s and the race moving again after the resume on retail and Modern Patch at 60 and
-120 (retail 120 with `NFSPC_FPS60_FORCE=1`, the busy machine held it at Original); the build before the fix shows no
-menu. Car positions equal Original at every logged step, 0 records not put back.
+The hash of the player's whole record is equal too. These runs were made before the 0.2 s wait after a scripted key was added (one second run parted
+at step 1,289, just after a key) and are not repeated against 0.1.2 with it.
 
-### Resolution pin (games/nfs4/render.c, 2026-12-09)
+**The race picture**, the game standing at one race step (`NFSPC_TEST_FREEZE`):
 
-- The game's Screen Size (enabled by the Modern Patch) opened the race in a larger mode; the port's pictures are built
-  on 640 x 480 game units, so at 1600 x 1200 the race was 4:3 with pale bars. A hook on the race's mode choice
-  (0x485d60) gives the 640 x 480 mode of the same depth and puts the game's setting back to that entry (the row and
-  config.dat show 640 x 480). The Resolution row sets the size; its help text says so.
-- Evidence: Modern Patch with Screen Size 1600 x 1200: one `grSstWinOpen 640 x 480`, the race widened to 854 x 480 at
-  1x; at race step 200 the game's Screen Size index is 0. Retail car log unchanged by the hook.
+- CPU drawing against 0.1.2's CPU drawing: 0 of 307,200 pixels differ at steps 300 and 1,000 (4:3, 1x), 0 of 3,686,400 at step 1,000 (16:9, 3x). Step
+  2,000 is not compared.
+- Metal against this version's CPU drawing (465 pipelines, none missing from the ones made ahead). Most differences are at the edges of the HUD's
+  texts. The Metal picture is not compared with the 0.1.2 GPU picture.
 
-### Advanced Graphics rows (2026-12-09)
+| Step | Pixels that differ | Largest |
+|---|---|---|
+| 300, 4:3 1x | 116 (0.04 %) | not noted |
+| 1,000, 4:3 1x | 2,871 (0.93 %) | 77 |
+| 2,000, 4:3 1x | 3,395 (1.1 %) | 88 |
+| 1,000, 16:9 3x | 14,836 (0.40 %) | 236 |
 
-Retail race frozen at step 1000, one config.dat word changed per run, the same frame compared with a run without the
-change (two such runs differ by 1.9-2.0 mean, 4.9 % of pixels: the opponents).
+**Players' settings and saves**
 
-- Fog (config.dat 0x12c, memory 0x7bd980): off removes the game's fog (no `grFogMode 2` calls; 2,982 with it on);
-  8.6 mean, 18.7 % of pixels (the distance is clear instead of hazy). Works; no change needed.
-- Z Buffer (0x144, memory 0x7bd998): off changes nothing visible (1.5 mean, within the noise): the game still sets
-  the same depth modes (`grDepthBufferFunction` counts equal). No change needed.
-- Triple Buffer (0x150, memory 0x7bd9a4): on, the game quit at start ("AMF=5 screen.c(563)", ExitProcess): its mode
-  search (0x516d30, Modern Patch 0x51a530) wants 2 + 1 colour buffers and VOODOO2A's modes have 2. A hook keeps the
-  word at 0 before the search (log line "Triple Buffer on: kept off"); the race then runs and looks like the default
-  (3.7 mean, the opponents). The game's own default is off.
-- Headlights (Projected or Vertex): a night race could not be reached headlessly (setting the race's night word did not
-  give a night race), so the day picture only: no difference (2.0 mean, noise). Not verified at night.
-- Perspective correction: greyed in the game's menu: it applies to the software renderer only (see the renderer's
-  capability notes); nothing to do.
+- `settings.ini` with 28 changed values of 0.1.2: all kept, a second start changes nothing. `controls.ini` (pad swap, key swap, sticks) is kept.
+- A saved `race_fps` of 60 or 120 is ignored: with such a file and a volume of 40, the other values are kept and the race is
+  the same as without the file (4,000 steps and 8 pictures, for each of the two).
+- A first start without `config.dat`: the 7 files both versions write are the same.
+- A save with 16:10: both race at 768 x 480, 591 of 591 steps equal.
+- A near-default save of 0.1.2 opened and left by both: 6 of 7 files the same, `config.dat` differs in one word (0xfec), as it does between runs of
+  0.1.2. A race from it: 591 of 591 steps equal.
+- Untouched low graphics details are raised once (section 7).
 
-### Screen Size row (cause not found)
+**In a window** (3x, 16:9): a new player with the pad (name, menu, race; gas, steering, brake, camera), and a keyboard race of about 60 race seconds
+with four pauses and four resumes; the race clock went on correctly after each.
 
-- The row is drawn ("640 x 480 x 16 (z)") but keyboard navigation skips it: Up from Wide Screen wraps to Exit Game.
-- Ruled out: `EnableForDemo` (set to 1 in a copy of `GRAPHICS.MNU`: still skipped), the row's priority, the mode list
-  count (5 at start-up, list 0x721148, value 0x7bd970). The graphics handler table (0x5b0b5c) has no handler for the
-  row, so its disabled bit (widget byte +8, bit 0) is set somewhere in the generic menu code; not found.
-- Not pursued further: the port's Resolution row already gives 1x-4x and the Aspect row the wide shapes.
+**Sound** (two runs each of 0.1.2 and this version, about 80 s, recorded before the Mac's mixer): 2 s of the menu music 9 s after the first sound are
+equal in all 88,200 samples in every run. Before that, two runs of 0.1.2 part from each other too. In the race the loudness is in the same range; the
+opponents differ from run to run, so it is not compared by samples.
 
-### Race-start sound clipping (the game's own mix)
+**Menus**: Game Setup, the main menu, Player Car, Location, Opponent Car, Driving Assists, Options and Audio open and are drawn whole, on the CPU and
+on Metal. They are not compared with 0.1.2 pixel by pixel: the moving pictures in them are random.
 
-- One DirectSound buffer only: EACSND's own software mix. All clipped samples are already full scale in the data the
-  game writes into it (64-2,844 a second at the start, fewer later); the runtime's mixer adds none (0 sums clipped).
-  So it is the game's mix, the same code as on Windows. Not changed; a lower in-game volume may help (not measured).
+## Open and not verified
 
-### Scripted checks of other modes and tracks
-
-- Single race, Hot Pursuit and split screen (two players, single race) were each driven from the main menu to the race
-  by a frame-timed key script and checked by shots (2026-12-08, retail dev build, headless, Celtic Ruins):
-  - Hot Pursuit: "one player - hot pursuit" setup, race with police; HUD in the middle 4:3 area in 16:9.
-  - Split screen: both halves with their own HUD, standings and map. Found: in 16:9 it was a 4:3 picture with pale
-    bands at the sides (fixed, see above); shots at 16:9 and 16:10 after the fix.
-  - Key paths: on a setup screen the selection moves along the bottom buttons with Left; Up wraps from the list to
-    them. Hot Pursuit needs four Lefts to reach RACE where single race needs two.
-- Two more tracks: not reached. The keyboard does not move the selection into the setup list reliably (headless, the
-  menu pointer rests on a row and Enter acts there), and the mouse reaches the game through DirectInput deltas, which
-  the test hook does not drive. The race settings are kept in `config.dat` (0xFF0: race type, 0 single race, 3 Hot
-  Pursuit; 0xFEC is the GetTickCount value at saving, not a checksum), but the track field was not found (bytes 0xF90,
-  0xF98, 0xF9C, 0xFA0 changed: still Celtic Ruins). Other tracks stay unchecked in this port.
-- Fixed (2026-12-08): in 16:9 and 16:10 the menus, movies and loading screens were cut at framebuffer x 640 (the
-  right quarter of the 4:3 picture black). The game calls grClipWindow(0, 0, 640, 480) only at start, while the
-  framebuffer is still 640 wide; the wide framebuffer comes later, and the Glide layer kept the old pixel clip. The
-  Glide layer now keeps the game's clip window and maps it again when the framebuffer changes size (runtime/glide).
-  Before/after at 854 x 480: the main menu 107..639 -> 107..746; 16:10 64..703; 4:3 unchanged; car log identical
-  through step 2300; split screen unchanged.
-
-## 10. Check of the 2026-12-09/10 fixes of the other games (2026-12-10)
-
-Fixes found in NFS SE, NFS III and Porsche Unleashed, checked on `nfs4.exe` (headless, 1x, the scripted single race
-frozen at step 700, cockpit and chase cameras). Nothing needed a change.
-
-- Nested 2D wrappers (NFS III): the only unshifted wrapper is the HUD (0x4cf3c0, Modern Patch address). In the lifted
-  code neither the HUD nor the 3D part (0x510e30) reaches itself or the other through direct calls; the HUD reaches
-  the clip rectangle (0x453e60), which does not touch the shift, and not the projection. Shots at 16:9: the map's route
-  in its box, LAP/TIME and damage panels where 4:3 has them (mean difference 1.24 over the top 80 rows), the gauges
-  and needles on their dials (0.32 over the gauge block).
-- In-car view: the dashboard and wheel are 3D and widen with the view (no 2D dashboard as in NFS III); the gauges are
-  HUD pieces in the 4:3 middle.
-- View Distance: Advanced Graphics "viewlevel" is 0x7c3d3c (config.dat 0x138; 0 Full, 1 Far, 2 Medium, 3 Close, text
-  ids 750..747). The Modern Patch's defaults (0x4c1ce3) and the top machine class (table 0x5b9be0: 3, 3, 2, 1, 1) both
-  give Far, as NFS III's CD. Full at race step 1200 (frozen): 4,965 triangles against 3,805 at Far (+30 %), 2.6 % of pixels
-  changed; car positions the same. Not changed (speed on the GPU not measured).
-- Screen-space cull limits (NFS SE): the game always draws in 640 x 480 units; the right 16:9 band shows the scenery.
-- Pad in the pause menu (Porsche Unleashed): the pause menu takes keys; the virtual pad's Start opens it and d-pad
-  down moves the selection (shots). With a pad present the game binds it on the first start (section 6), unlike
-  Porsche Unleashed, which needs Gamepad picked in its options.
+- Builds other than VEG's Modern Patch `nfs4.exe`, e.g. the official 4.50 patch executable: not seen, refused by SHA-1.
+- The other pages of Options, the effect of most settings rows on the picture, a save with another track, a race driven along the road to its end.
+- Speed: measured in one race only.
+- Headlights at night; effect rows at night; Skip Logo Movies through a race.
+- Network play, force feedback on a wheel, the software and Direct3D renderers, career, Knockout and Tournament, tracks other than Celtic Ruins and
+  Hometown, cameras other than cockpit and chase.
+- The cause of the disabled Screen Size row on the CD build.
+- Race sound clipping is not compared on Windows.
 
 ## Environment variables (tests)
 
-`NFSPC_SCALE=1..4`, `NFSPC_WIDE=0|1|2` (forces the game's Wide Screen flag; 2: on at 16:10), `NFSPC_FPS60=0|1|2`
-and the other `NFSPC_FPS60_*` (section 9), `NFSPC_KEYS` steps `F<frame>:<vk>:<down>` (timed by presented frames) and
-`NFSPC_KEYS_LOG=1`, `NFSPC_RENDER_TRACE=1` (projections, clip
-rectangles, 3D part, HUD), `NFSPC_GLIDE_CALLERS=<frame>` with `NFSPC_GLIDE_CODE=lo-hi`, `NFSPC_GLIDE_STATS=1`,
-`NFSPC_SIMLOG=1`, `NFSPC_SIMDUMP=<steps>`, `NFSPC_TEST_FREEZE=<step>`, `NFSPC_KEYS` / `NFSPC_PAD` with `R<seconds>`,
-`NFSPC_WATCH=addr,...[@ms]`, `NFSPC_SHOT_RANGE=<from>-<to>` (a shot of every presented picture in that range;
-`NFSPC_SHOT_AT` also takes `F<n>`), `NFSPC_FPS60_TRACE=1`.
-
-## Not done / not verified
-
-- Builds other than VEG's Modern Patch `nfs4.exe` (section 8), e.g. the official 4.50 patch executable: not seen,
-  refused by SHA-1.
-
-- The Screen Size row stays disabled (sections 3 and 9); the Resolution row is used instead.
-- Clipping in the race sound around the race start: the game's own mix (section 9), not compared on Windows.
-- Race frame rate 60/120 (section 9): off by default. Before the 2026-12-09 rework, windowed GPU at 16:9: 32 mode 63-65,
-  60 mode 59-61, 120 mode 97-119 (does not hold 120); not re-measured after it. 2-3 pictures per race where the car is
-  darker for one picture at 120 (section 9). Headlights at night not checked.
-- Network play, force feedback, the software and Direct3D renderers, Knockout and Tournament, tracks other than
-  Celtic Ruins and Hometown, and cameras other than cockpit and chase were not each checked.
+`NFSPC_SCALE=1..4`, `NFSPC_WIDE=0|1|2` (forces the game's Wide Screen flag; 2: on at 16:10), `NFSPC_KEYS` / `NFSPC_PAD` with `R<seconds>`,
+`NFSPC_KEYS` steps `F<frame>:<vk>:<down>`, `NFSPC_KEYS_LOG=1`, `NFSPC_SHOT_AT` (also `F<n>`), `NFSPC_SHOT_RANGE=<from>-<to>` (a shot of every
+presented picture in that range), `NFSPC_SIMLOG=1|2`, `NFSPC_SIMDUMP=<steps>`, `NFSPC_SIMDUMP_RANGE=lo-hi`, `NFSPC_TEST_FREEZE=<step>`,
+`NFSPC_TEST_LOCKSTEP=1` (section 5), `NFSPC_RENDER_TRACE=1` (projections, clip rectangles, 3D part, HUD), `NFSPC_THRASH_CAPS=1` (the renderer's
+capability report), `NFSPC_GLIDE_CPU=1` (draw on the CPU), `NFSPC_GLIDE_STATS=1`, `NFSPC_GLIDE_CALLERS=<frame>` with `NFSPC_GLIDE_CODE=lo-hi`,
+`NFSPC_WATCH=addr,...[@ms]`. The others: [development.md](development.md#diagnostics).

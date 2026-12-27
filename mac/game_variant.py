@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The build of a game a player's copy holds: game.json describes the build the port was made on ("exe", "exe_sha1",
 "hooks", "modules", ...) and may list other builds of the same game under "variants", each giving the fields that differ
 (its own "exe" and "exe_sha1", "hooks", "define", "modules"). A copy is the build whose executable is there with one of

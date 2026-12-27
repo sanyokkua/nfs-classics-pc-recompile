@@ -1,29 +1,8 @@
-/*
- * Extracted from github.com/sanyokkua/nfsu2-xbox-port and github.com/sanyokkua/nfs-hp2-ps2-port (GPL-3.0-or-later);
- * the menu follows the design of SpeedBreaker's settings menu by project(u) (GPL-3.0-or-later).
- * Adapted from the porting kit template.
- */
-/*
- * overlay_options.h -- the game's table of settings for the overlay menu.
- *
- * One OverlayOption per row; the game defines overlay_game_options() (this port's
- * table is in runtime/host/host.cpp). An option is either
- *
- *   - kept in settings.ini (`key` set, `values` = what the file holds for each
- *     choice): the overlay (overlay_core.cpp or overlay.mm) reads and writes it, and calls `apply` with the
- *     choice at start (at_start 1) and on every change (0). `apply` sets the
- *     environment the game reads at start, or changes the live state; or
- *   - kept by the game itself (`key` NULL): `get` reads the current choice,
- *     `set` changes and saves it (the game's own options file).
- *
- * `where` says where the player will see the change (races, menus, the whole
- * picture...); the help area shows it with `help` and when it applies.
- * `restart` 1: the game reads it only at start; the menu shows "restart"
- * while the chosen value differs from the one this run started with.
- * An action row (`action` set, no choices) runs `action` on A / Enter / click.
- * Callbacks run on the render thread (where the menu lives); use
- * overlay_request() for what must happen on the main thread.
- */
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The porting kit authors
+//
+// overlay_options.h: what a port's table gives the overlay (spec: docs/settings-overlay.md, section 7).
+// The port writes <game>_options.cpp with these four functions; example_options.cpp is the model.
 #ifndef OVERLAY_OPTIONS_H
 #define OVERLAY_OPTIONS_H
 
@@ -31,45 +10,59 @@
 extern "C" {
 #endif
 
-typedef struct OverlayOption {
-    const char *page;               /* "Display", "Graphics", "Audio", "Input", "Advanced" */
-    const char *label;
-    const char *help;               /* the line under the rows when it is chosen */
-    const char *where;              /* where the change shows: "Races and the city", ... */
-    const char *const *choices;     /* labels shown, n of them */
-    int n;
-    int def;                        /* default choice */
-    int restart;                    /* 1: applies at the next start */
-    const char *key;                /* settings.ini key, or NULL */
-    const char *const *values;      /* settings.ini value of each choice */
-    void (*apply)(int choice, int at_start);
-    int (*get)(void);               /* key NULL: the game's own value */
-    void (*set)(int choice);
-    void (*action)(void);           /* an action row: no choices */
-    const char *action_label;       /* its value column, e.g. "Open" */
-} OverlayOption;
+/* The prefix of the test variables (<PREFIX>_OVERLAY_SCRIPT, _PAD, _SHOT, _PLAYER_DIR). The build gives the game's
+   (-DOVERLAY_PREFIX); this file is the same in every port. */
+#ifndef OVERLAY_PREFIX
+#define OVERLAY_PREFIX "PORT"
+#endif
 
-/* The game's table, in menu order (pages appear in the order they first do). */
-const OverlayOption *overlay_game_options(int *count);
+enum { OV_GRAPHICS, OV_SOUND, OV_CONTROLS, OV_TWEAKS, OV_OTHER, OV_SECTION_COUNT };
+/* OV_PAD_PS1: a PS1 game that reads only the digital pad (no sticks, no L3/R3, no pressure). It comes last so the other values stay. */
+enum { OV_PAD_PS, OV_PAD_XBOX, OV_PAD_X360, OV_PAD_KEYBOARD, OV_PAD_PS1 };
 
-/* The game's name for titles and the Quit prompt, and the lines of Advanced's
- * about text (NULL-terminated). */
-const char *overlay_game_title(void);
-const char *const *overlay_game_about(void);
+typedef struct OverlayRow {
+  int section;                 /* OV_GRAPHICS, OV_SOUND, OV_CONTROLS, OV_TWEAKS, OV_OTHER */
+  const char *group;           /* group title shown above this row when it changes, or NULL */
+  const char *label;
+  const char *what, *see, *risk;          /* the three help parts, plain words, all required */
+  const char *const *choices; int n; int def;
+  int restart;                 /* 1: read at start; shows "restart" while it differs from the running value */
+  int tweak;                   /* 1: changes the original game; shows "changes game" (Tweaks rows) */
+  const char *key;             /* settings.ini key (also the environment variable), or NULL for a game-owned row */
+  const char *const *values;   /* settings.ini value per choice */
+  void (*apply)(int choice, int at_start);
+  int  (*get)(void); void (*set)(int choice);   /* game-owned row */
+  void (*action)(void); const char *action_label; /* action row */
+  int  (*visible)(void);       /* NULL = always; else hide the row when 0 */
+} OverlayRow;
 
-/* Main-thread requests (overlay_main_tick runs them). */
-enum {
-    OVERLAY_REQ_FULLSCREEN_ON = 1,
-    OVERLAY_REQ_FULLSCREEN_OFF,
-    OVERLAY_REQ_QUIT,
-    OVERLAY_REQ_OPEN_LOGS,
-    OVERLAY_REQ_OPEN_SAVES,     /* the player folder's saves/ (memory cards) in Finder */
-};
-void overlay_request(int what);
+/* Folder paths the port knows better than the overlay (its own game-folder variable, a test run's folders). The hook
+   fills only the fields it knows; a NULL field is left to paths.ini in the player folder, then to the defaults. */
+typedef struct OverlayPaths {
+  const char *game, *saves, *logs;
+} OverlayPaths;
 
-/* Set the keyed row `key` to the choice whose settings.ini value is `value`, as if chosen in the menu (saved, applied).
- * Main thread (an action row's callback). 0, or -1 when no such row or value. */
-int overlay_set_value(const char *key, const char *value);
+typedef struct OverlayGameInfo {
+  const char *title, *platform;
+  int pad;                     /* OV_PAD_PS, OV_PAD_XBOX, OV_PAD_X360, OV_PAD_KEYBOARD, OV_PAD_PS1 */
+  void (*paths)(OverlayPaths *out);   /* optional (NULL): the port's own folders, called once at load */
+  int stick_as_dpad;           /* 0 (the original feel): a host stick does nothing for OV_PAD_PS1; 1: the left stick also presses the D-pad */
+} OverlayGameInfo;
+
+/* Key names are SDL_GetScancodeName names: the physical key (QWERTY position), the same on every keyboard layout. */
+/* One line of the controls table: a control of the source console (input_map.h), what it does here, its default key. */
+typedef struct OverlayControl {
+  int console_control;
+  const char *function;
+  const char *default_key;     /* SDL key names, "|" between several: "W", "Return|Keypad Enter". An axis: the positive keys.
+                                  NULL: no key can be chosen for it (a PC game reads the keyboard itself) */
+  const char *default_key_neg; /* an axis only: the negative keys ("Left|A"). NULL for a button */
+} OverlayControl;
+
+const OverlayRow      *overlay_game_rows(int *count);
+const OverlayGameInfo *overlay_game_info(void);
+const OverlayControl  *overlay_game_controls(int *count);
+const char *const     *overlay_game_about(void);   /* extra About lines, NULL-terminated, or NULL */
 
 #ifdef __cplusplus
 }

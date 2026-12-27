@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS SE (PC): native copies of three of the game's inner loops, the race picture's largest costs once lifted.
  *
  * 0x4a070c, the affine textured span filler:
@@ -22,7 +22,7 @@
  *
  * NFSPC_SPAN_CHECK=1 (test): runs the game's routine and the native one on the same call for the first 200000 calls of
  * each and logs any difference. */
-#include "../../runtime/win32/win32.h"
+#include "win32/win32.h"
 #include "nfs1_rows.h"
 #include <stdlib.h>
 #include <string.h>

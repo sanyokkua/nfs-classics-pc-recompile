@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS SE (PC): a native copy of the game's textured quad fillers, the race picture's largest cost once lifted.
  *
  * 0x487180 (opaque), 0x486950 (colour 255 transparent) and 0x4aa600 (255 transparent, 254 darkens the destination
@@ -17,7 +17,7 @@
  * CPU path) or the GPU's row list (gpu.c). 16-bit pictures or textures: the game's routine.
  *
  * NFSPC_QUAD_CHECK=1 (test): the first 100000 calls run both and compare the bytes of the rows they touch. */
-#include "../../runtime/win32/win32.h"
+#include "win32/win32.h"
 #include "nfs1_rows.h"
 #include <stdlib.h>
 #include <string.h>

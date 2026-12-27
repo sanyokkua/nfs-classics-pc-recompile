@@ -1,4 +1,7 @@
 {
+  "id": "nfs4",
+  "bundle_id": "io.github.sanyokkua.nfs-classics-pc.nfs4",
+  "frameworks": ["libSDL3.0.dylib"],
   "title": "Need for Speed: High Stakes (PC)",
   "edition": "an installed game with VEG's NFS4 Modern Patch: nfs4.exe (relinked 2016, no copy protection), nfs4.ini and drivers\\, with the 3Dfx renderer drivers\\glide3x\\voodoo2a.dll",
   "exe": "nfs4.exe",
@@ -22,5 +25,7 @@
   "icon": "NFSHS.ICO",
   "protected_exes": {
     "NFSHS.ICD": ["e90ed1802656678ff588d0a6de023b9491430b57"]
-  }
+  },
+  "copy": ["DATA", "SAVEDATA", "3DFX", "3DSETUP", "DIRECTX", "EACAT", "EREG", "NPS", "AUTORUN", "SETUPDIR", "UTILITY"],
+  "data_files": ["*.exe", "*.dll", "*.icd", "*.ico", "*.drv", "*.vxd", "*rec_[0-9]*.c", "*.qfs", "*.bnk", "*.can", "*.viv", "*.mnu", "*.mad", "*.frd", "*.asf", "*.sim", "*.cam", "*.art", "*.fce", "*.fsh", "*.ffn", "*.cab", "*.hdr"]
 }

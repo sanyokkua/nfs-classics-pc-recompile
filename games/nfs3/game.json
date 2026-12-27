@@ -1,4 +1,7 @@
 {
+  "id": "nfs3",
+  "bundle_id": "io.github.sanyokkua.nfs-classics-pc.nfs3",
+  "frameworks": ["libSDL3.0.dylib"],
   "title": "Need for Speed III Hot Pursuit (PC)",
   "edition": "PC CD-ROM (1998): NFS3.EXE with the 3Dfx Voodoo 2 renderer VOODOO2A.DLL",
   "exe": "NFS3.EXE",
@@ -25,5 +28,7 @@
         { "file": "drivers/glide3x/voodoo2a.dll", "base": "0x10a00000", "table": "voodoo2", "sha1": "dd100a327329ab9c7b8dd33ab3e3a1fdd9b1a62f" }
       ]
     }
-  ]
+  ],
+  "copy": ["FEDATA", "GAMEDATA", "ACROBAT", "MANUAL", "REDIST", "SETUP", "AUTORUN", "UTILITY"],
+  "data_files": ["*.exe", "*.dll", "*.icd", "*.ico", "*.drv", "*.vxd", "*rec_[0-9]*.c", "*.qfs", "*.bnk", "*.mnu", "*.can", "*.viv", "*.fsh", "*.hrz", "*.mus", "*.lin", "*.frd", "*.ccm", "*.ffn", "*.fce", "*.art", "*.mad"]
 }

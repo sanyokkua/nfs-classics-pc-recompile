@@ -13,7 +13,7 @@
     "macOS"
   ],
   "toolchain": "Own x86 lifter (Capstone) and Win32/Glide runtime",
-  "approach": "Static recompilation of the Windows x86 executable to C, with a Win32 and 3Dfx Glide runtime on Metal and Vulkan (MoltenVK)",
+  "approach": "Static recompilation of the Windows x86 executable to C, with a Win32 and 3Dfx Glide runtime on Metal",
   "started": "2026-12-06",
   "maintainers": [
     {
@@ -41,5 +41,5 @@
     "apple-silicon",
     "metal"
   ],
-  "notes": "Disc NFS3.EXE; VEG's Modern Patch nfs3.exe is also taken. Playable and fine. 60 and 120 fps are experimental; Original is the tested mode. macOS 15 or newer, Apple Silicon."
+  "notes": "Disc NFS3.EXE; VEG's Modern Patch nfs3.exe is also taken. Installs, races and saves; tournaments to the end are not tested. A race shows 64 pictures a second. macOS 15 or newer, Apple Silicon."
 }

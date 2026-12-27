@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS SE (Windows): the race's 3D picture at k times 640 x 480 (k = 1..4) and in 16:10 or 16:9 (Hor+: the same vertical
  * view, wider sides), with the game's 2D (dashboard, mirror, texts, map) kept at 640 x 480.
  *
@@ -21,7 +21,7 @@
  * bigger guest memory by the lifter (patches in hooks.txt). Nothing here touches the simulation: only the camera
  * globals used for drawing, restored after the world.
  *
- * GPU path (gpu.c, runtime/host/rows_vk; the default with a window): the 3D pass is recorded as rows instead of drawn
+ * GPU path (gpu.c, the kit's host/rows; the default with a window): the 3D pass is recorded as rows instead of drawn
  * into the big bitmap, and the back buffer's 3D area gets one colour (the sentinel, the one least used in the last
  * picture), so the 2D drawn over it is found as before; the picture is composed on the GPU from the 1x 2D (an overlay
  * of cells) and the rows. The CPU path stays: the overlay's "Race drawing" CPU, NFSPC_NFS1_CPU=1, or no window.
@@ -29,8 +29,8 @@
  * Low-res mode (320 x 200, the game's own option) and menus/movies stay 1x. Settings: NFSPC_SCALE=1..4, NFSPC_WIDE=1
  * (16:9) or 2 (16:10). */
 #include <dispatch/dispatch.h>
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 #include "nfs1_rows.h"
 
 #include <math.h>
@@ -683,25 +683,21 @@ void nfs1_render_setup(void) {
     if (s) opt_scale = want_scale = clampi(atoi(s), 1, 4);
     if (wd) opt_wide = want_wide = atoi(wd) == 1 || atoi(wd) == 2 ? atoi(wd) : 0;
     ddraw_present_hook = compose;
-    static const OverlayOption rows[] = {
-        { .page = "Graphics", .label = "Race resolution",
-          .help = "The 3D picture of a race drawn at this multiple of 640 x 480; the dashboard and texts stay as drawn.",
-          .where = "Races (high resolution mode); menus and 320 x 200 stay as they are.",
-          .choices = scale_choices, .n = 4, .def = 0, .key = "race_scale", .values = scale_values,
-          .apply = apply_scale },
-        { .page = "Graphics", .label = "Race aspect",
-          .help = "16:10 and 16:9 show more to the sides (the same vertical view); pick your screen's shape (16:10 for a "
-                  "MacBook) to fill it. In the cockpit the dashboard reaches the edges; texts, gauges and map keep their shape.",
-          .where = "Races (high resolution mode); menus and movies stay 4:3.",
-          .choices = wide_choices, .n = 3, .def = 0, .key = "race_aspect", .values = wide_values,
-          .apply = apply_wide },
-        { .page = "Graphics", .label = "Race drawing",
-          .help = "GPU draws the race's 3D picture on the graphics card (the same picture, faster at 3x and 4x); CPU draws it as the game does.",
-          .where = "Races above 1x 4:3 (high resolution mode); 1x 4:3, menus and 320 x 200 are always drawn as the game does.",
-          .choices = gpu_choices, .n = 2, .def = 0, .key = "race_drawing", .values = gpu_values,
-          .apply = apply_gpu },
+    static const OverlayRow rows[] = {
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Race Resolution",
+          .what = "The 3D picture of a race drawn at this multiple of 640 x 480; the dashboard and texts stay as drawn.",
+          .see = "Sharper cars and track in races (high resolution mode); menus and 320 x 200 stay.", .risk = "Costs graphics power.",
+          .choices = scale_choices, .n = 4, .def = 0, .key = PC_VAR("RACE_SCALE"), .values = scale_values, .apply = apply_scale },
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Aspect Ratio",
+          .what = "16:10 and 16:9 show more to the sides at the same height. Pick your screen's shape (16:10 for a MacBook) to fill it.",
+          .see = "Races (high resolution mode); menus and movies stay 4:3.", .risk = "None; texts, gauges and map keep their shape.",
+          .choices = wide_choices, .n = 3, .def = 0, .key = PC_VAR("RACE_ASPECT"), .values = wide_values, .apply = apply_wide },
+        { .section = OV_GRAPHICS, .group = "Races", .label = "Race Drawing",
+          .what = "GPU draws the race's 3D picture on the graphics chip, CPU draws it as the game does.",
+          .see = "The same picture; GPU is faster at 3x and 4x. 1x at 4:3, menus and 320 x 200 are always drawn by the game.", .risk = "None.",
+          .choices = gpu_choices, .n = 2, .def = 0, .key = PC_VAR("RACE_DRAWING"), .values = gpu_values, .apply = apply_gpu },
     };
-    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_option(&rows[i]);
+    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++) host_add_row(&rows[i]);
 }
 
 /* ---- polygon fillers with edge tables on the stack indexed by the screen row (768 or 600 rows): a taller bitmap is
@@ -763,14 +759,12 @@ static void quad(X86 *c, void (*game)(X86 *), int mode) {
         if (!nfs1_quad(c, game, mode, nfs1_row_pixels, NULL)) game(c);
         return;
     }
-    if (mode == ROW_KEY_SHADE) nfs1_gpu_break();     /* colour 254 reads what is under it */
     if (nfs1_gpu_both) {                              /* test: recorded and drawn */
         uint32_t sp = c->r[ESP];
         if (nfs1_quad_rows(rd32(sp + 4), rd32(sp + 8), rd32(sp + 12), mode, nfs1_row_gpu, NULL)) {
             nfs1_quad(c, game, mode, nfs1_row_pixels, NULL);
         } else game(c);
     } else if (!nfs1_quad(c, game, mode, nfs1_row_gpu, NULL)) game(c);
-    if (mode == ROW_KEY_SHADE) nfs1_gpu_break();
 }
 void f_00486950(X86 *c) { quad(c, game_486950, ROW_KEY); }
 void f_00487180(X86 *c) { quad(c, game_487180, ROW_OPAQUE); }

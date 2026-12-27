@@ -1,7 +1,7 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS Porsche Unleashed: test hooks for a repeatable race (they do nothing unless a test asks for them).
  *
- * How a race runs (0x4152e0): the world tick 0x4a45d0 runs on the game's timer thread (0x565270, woken by a 64 Hz
+ * How a race runs (0x4152e0): the world tick 0x4a45d0 runs on the game's timer thread (0x565270, woken by a 128 Hz
  * multimedia timer). Every tick advances the game's clocks (D_CLOCK: [+0] each tick, [+4] every 2nd, [+8] every 4th);
  * every 4th tick samples the controls (0x413800: into the ring at 0x5e99dc, D_SAMPLES + 1). Each race frame (the loop
  * at 0x41540e) runs the steps 0x414ff0 up to twice the samples taken (D_TARGET; D_STEP counts the steps from a race's
@@ -17,7 +17,7 @@
  *   before; the race load then seeds it with the time (srand at 0x418100). With this, the game thread's rand() from
  *   the race's first car set-up (0x4eeda0) to that srand gives the C library's numbers from seed n instead.
  * - Ticks are counted from the race's start (lockstep) or its first frame; scripted keys written R<seconds> (host.cpp)
- *   are applied at the tick they belong to (64 a second).
+ *   are applied at the tick they belong to (64 ticks each: half a second of the race).
  * - NFSPC_SIMLOG=1 logs every 64th tick (2: every tick and every frame): the step and an FNV-1a hash of guest memory,
  *   NFSPC_SIMLOG_RANGE=lo-hi (hex) or by default each car's position and orientation
  *   (the car table D_CARS: +0x330, 3 words; +0x364, 9 words).
@@ -25,9 +25,10 @@
  *   last: a still race picture for comparing runs and settings). NFSPC_TEST_DUMP=<file>: the data section (0x5cb000,
  *   0xf7000 bytes) at tick 128; with NFSPC_TEST_DUMP_TICKS=<tick>,... the data section and then the heap (0x20000000 on)
  *   at those ticks, to <file>.<tick>. */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 
+#include "x87.h"
 #include "addr.h"
 
 #include <stdio.h>
@@ -80,6 +81,18 @@ void HOOK(A_RACE)(X86 *c) {               /* a race, from its set-up to its end 
     __atomic_store_n(&ticks, -1, __ATOMIC_SEQ_CST);   /* the timer thread runs freely again */
 }
 
+/* NFSPC_TEST_WATCH=<car>: the player's camera goes along with that car of the race (an opponent drives the whole track by
+ * itself; the player's car stands), so a picture can be taken anywhere on a track. Each second logs where the car is. */
+static void watch_car(void) {
+    static int car = -2;
+    if (car == -2) car = getenv("NFSPC_TEST_WATCH") ? atoi(getenv("NFSPC_TEST_WATCH")) : -1;
+    uint32_t at = car >= 0 && car < (int)D_NCARS ? rd32(D_CARS + 4 * (uint32_t)car) : 0;
+    if (at < 0x20000000u || at + 0x1244u > x86_mem_top()) return;
+    wr32(D_CAMS, at);
+    static int said = -1;
+    if (ticks / 64 != said) said = ticks / 64, x86_log("[watch] tick %d: car %d at %.1f %.1f %.1f\n", ticks, car, rdf32(at + 0x330), rdf32(at + 0x334), rdf32(at + 0x338));
+}
+
 extern void ORIG(A_FRAME_TOP)(X86 *c);
 void nfs5_pad_frame(X86 *c);              /* padsetup.c */
 void HOOK(A_FRAME_TOP)(X86 *c) {          /* the top of a race frame when called from there (game thread) */
@@ -90,6 +103,7 @@ void HOOK(A_FRAME_TOP)(X86 *c) {          /* the top of a race frame when called
         int want = __atomic_add_fetch(&allowed, lockstep, __ATOMIC_SEQ_CST);
         while (__atomic_load_n(&ticks_done, __ATOMIC_SEQ_CST) < want) win32_unlocked_sleep_ns(200000);
     }
+    watch_car();
     if (simlog_all)
         x86_log("[sim] frame: tick %d, step %u, samples %u, target %u\n", ticks, rd32(D_STEP), rd32(D_SAMPLES), rd32(D_TARGET));
     ORIG(A_FRAME_TOP)(c);
@@ -126,6 +140,20 @@ void HOOK(A_SRAND)(X86 *c) {              /* srand() */
     ORIG(A_SRAND)(c);
 }
 
+/* The script's keys of this tick. The game takes keys in another thread: with the lockstep clock the race waits until that thread had time for them, or a key counts later on a busy Mac. */
+static void test_keys(double race_s) {
+    static unsigned char was[256];
+    int changed = 0;
+    host_test_race_time(race_s);
+    if (!lockstep) return;
+    for (int vk = 1; vk < 256; vk++) {
+        unsigned char now = host_key_down(vk) != 0;
+        changed |= now != was[vk];
+        was[vk] = now;
+    }
+    if (changed) win32_unlocked_sleep_ns(200000000);
+}
+
 extern void ORIG(A_WORLD_TICK)(X86 *c);
 void HOOK(A_WORLD_TICK)(X86 *c) {          /* one world tick (the timer thread) */
     init();
@@ -134,7 +162,7 @@ void HOOK(A_WORLD_TICK)(X86 *c) {          /* one world tick (the timer thread) 
                __atomic_load_n(&ticks, __ATOMIC_SEQ_CST) >= __atomic_load_n(&allowed, __ATOMIC_SEQ_CST)) win32_unlocked_sleep_ns(200000);
     int t = __atomic_load_n(&ticks, __ATOMIC_SEQ_CST);
     if (t >= 0) {
-        host_test_race_time((double)t / 64.0);
+        test_keys((double)t / 64.0);
         if (freeze_at >= 0 && t >= freeze_at) {
             x86_log("[simtest] the timer thread stops at tick %d (NFSPC_TEST_FREEZE)\n", t);
             for (;;) win32_unlocked_sleep_ns(100000000);

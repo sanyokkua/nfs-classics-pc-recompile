@@ -1,8 +1,8 @@
 # RESEARCH: Need for Speed II: Special Edition (PC, 1997)
 
-Dossier, 2026-12-06 (phase 0/1). Measured facts come from the disc image and an unpacked copy, read with our own
-tools (`recomp/pe.py`, `recomp/x86scan.py`, capstone); no executable was run. Facts from the web say where they came
-from. Unverified items are marked.
+Research on the disc and on other work. Measured facts come from the disc image, read with `tools/recomp/pe.py`,
+`tools/recomp/x86scan.py` and capstone; no executable was run. Facts from the web say where they came from. Unverified
+items are marked. How the port works: [PORTING-nfs2.md](PORTING-nfs2.md).
 
 ## Identity and disc facts (measured)
 
@@ -62,37 +62,13 @@ Glide entry points `NFS2SEA` resolves (50, stdcall): `grGlideInit/Shutdown/GetVe
 `grTexDownloadMipMap`, `grTexDownloadTable`, `grTexSource`, `grTexCombine`, `grTexCombineFunction`,
 `grTexFilterMode`, `grTexClampMode`, `grTexMipMapMode`.
 
-### The unpacked third-party copy (untrusted; read and hashed only)
-
-| File | Finding |
-|---|---|
-| `nfs2sea.exe` (SHA-1 `e7e03d8a945607fe825dff3a4571d91100ac3247`), `nfs2sen.exe` (SHA-1 `8878968406f651069e6559779f00af913b8e08cb`) | the disc executables with 7 bytes changed each, same layout; one of the changes always skips the `titleav.dct` intro movie (`NFS2SEN` 0x408529, `NFS2SEA` 0x4081e6). Other builds of the two executables |
-| `EACSND.DLL`, `DSETUP.DLL`, `SHELL.DLL`, `patchw32.dll` | identical to the disc |
-| Game data | 1,051 files; 953 identical to the disc. **All 36 music files (`GameData/Audio/pc/*.ASF`, `*.MUS`) are 252-byte text stubs and all 17 movies (`FeData/pc/movies/*.DCT`) are 3-byte stubs**: this copy has no music and no FMV. `config.dat`, `platcfg.dat`, `hudcon.dat`, `TmpTrk/main.trk`, `temp.mus` and 8 `stats/*.stf` differ (player state) |
-| `install.win` | the disc's `INSTALL.NFS` with audio and movies marked local (an installed copy) |
-| Wrappers and extras (not on disc) | dgVoodoo 1.50 Beta 2 (2007 Glide-to-DirectX wrapper: `glide.dll`, `glide2x.dll`, `glide2x.ovl`, `dgVoodoo.vxd`, `dgVesa.com`, setup, and its zip), Windows compatibility shim databases (`*.sdb` + `PatchInstall.bat` calling `sdbinst`), EA updater `patch.exe` (MSVC, 1997-08-22), `replay.rpy`, readmes in English and Hungarian, InstallShield uninstall log, a shortcut, a web link to a download site, and two `.ini` files naming remote "game room" servers plus a 13.8 MB `HookApi.log` (a third-party API-hooking network client: it logged `LoadLibraryA`, `GetProcAddress`, `socket`, `bind`, `sendto` calls of `nfs2sen.exe`) |
-
-Consequence: an unpacked copy can supply both executables (known patched layout) and all data except music and
-movies; those come only from a disc image.
-
-## The CD check and what the runtime must serve (read from code, `NFS2SEN` 0x471cc0; `NFS2SEA` 0x42e310)
-
-1. The game builds `<current directory>\INSTALL.WIN`. If the drive of that path is a CD-ROM (`GetDriveTypeA` = 5),
-   it stops with "you must first install it on your computer" (the game may not run from the disc).
-2. It compares a 6-character option (decoded at run time from an obfuscated string: `remote`) with a value read
-   earlier, probably from `install.win` (unverified); on a match the CD test is skipped.
-3. Otherwise it scans drives A: to Y: for a CD-ROM drive whose root holds `NFS2SEN.EXE` (`NFS2SEA.EXE` in the 3D build).
-   None found: "To play Need For Speed II SE you must have the game CD in the CD-ROM drive".
-
-No disc-sector, volume-label or subchannel check was found (`GetVolumeInformationA` sits in the generic file layer,
-0x447b60). As in NFS1, the runtime passes with no patch by reporting one drive letter as a CD-ROM mapped to the
-imported disc folder (whose root has the executable), and the game folder elsewhere.
+## Start-up files and checks
 
 `install.win` (template on disc: `INSTALL.NFS`, 32 lines): line 1 language (`english`), line 2 `local`, then one line
 per data folder: a digit (install size level 0-4), two flags (`r`/`n`, `n`/`l`), and the folder (`.\GameData\Sim\AI\`
 ...). The installer writes it with a CD path for folders left on the disc (per the motor-dev README: paths starting
-with a drive letter are read there). Exact flag meanings: unverified. Our installer can write an all-local
-`install.win` and copy `FEDATA`/`GAMEDATA` into the game folder, so no file is read through the CD path.
+with a drive letter are read there). Exact flag meanings: unverified. The port copies `FEDATA` and `GAMEDATA` into the game
+folder and writes an all-local `install.win` at start (`games/nfs2/nfs2.c`), so every folder is written as installed.
 
 Other start-up checks: DirectX ≥ 5 through `dsetup.dll!DirectXSetupGetVersion`; `GetDiskFreeSpaceA` (< 1 MB free
 fails); `GlobalMemoryStatus` and the PerfStats registry key.
@@ -102,12 +78,13 @@ fails); `GlobalMemoryStatus` and the PerfStats registry key.
 - **Formats (on disc, by header):** `.QFS` (294, EA RefPack-compressed `SHPI` shapes), `.FSH` (`SHPI`), `.VIV`
   (`BIGF` archives: `CARDATA.VIV`, `HUDDATA.VIV`, speech `ENGLISH.VIV`/`SPANISH.VIV`), `.BNK` (`BNKl` sound banks, 142),
   music `.ASF` / `.MUS` (EA `SCHl`/`SCCl`/`SCDl`/`SCLl`/`SCEl` audio streams) with `.MAP` (`PFDx`, interactive music
-  maps), movies `.DCT` (EA `SCHl` audio interleaved with `mTCD` video chunks; ffmpeg's EA demuxer lists `MTCD` as an
-  MDEC-style codec: unverified), tracks `.TRK` / `.COL` (`COLL`) / `.CAN` (camera) / `.HRZ` (horizon) / `.QFS`,
+  maps), movies `.DCT` (15 files, 304 x 224, 15 fps, EA ADPCM; `SCHl` audio interleaved with `mTCD` video chunks, which
+  ffmpeg decodes; `MTCD` as an MDEC-style codec is unverified), tracks `.TRK` / `.COL` (`COLL`) / `.CAN` (camera) / `.HRZ` (horizon) / `.QFS`,
   per-car `.QDA`/`.QPS`/`.QAS`/`.QAL`/`.QPL`/`.SPx`, AI `.STF`/`.SSF`/`.DES`, `DEMO.0-2` replays. No `.FRD`
   (that is NFS3).
 - **Config and save files** (no registry): `FEDATA/PC/CONFIG/CONFIG.DAT`, `PLATCFG.DAT`, `HUDCON.DAT`, `prsonal.dat`,
-  `trafcfg.dat`, `JOYCAL.CFG`, `FEDATA/PC/SAVE/`, `FEDATA/PC/STATS/`.
+  `trafcfg.dat`, `JOYCAL.CFG`, `FEDATA/PC/SAVE/`, `FEDATA/PC/STATS/`. The game writes a 684-byte `config.dat`; the
+  disc's 676-byte `CONFIG.DAT` is refused.
 - **Source module names** (assert paths, 53 in `NFS2SEA`): `game\common\` (`nfs2.c`, `newton.c`, `physics.c`,
   `cars.c`, `colrdr.c`, `simrdr.c`, `stmrd.c`, `R3DCar.c`, `Transfmr.c`, `bworld.c`, `aispeeds.c`, `schedule.c`,
   `simqueue.c`, `packet.c`, `serial.c`, `udff.c`, ...), `game\pc\` (`audio.c`, `hud.c`, `loading.c`, `net.c`,
@@ -120,82 +97,31 @@ fails); `GlobalMemoryStatus` and the PerfStats registry key.
 - **Against PS1 NFS II** (kit `engines/ea-seattle-nfs2.md`): the same `game\common` modules (`colrdr`, `newton`,
   `r3dcar`, `simrdr`, `stmrd`) and `GameSetup_k*` names: the PC SE is the same engine as the PS1 game.
 - **Timing hints:** EA library `inittimer` as in NFS1: a one-shot `timeSetEvent` re-armed in its own callback
-  (0x477b48 in `NFS2SEN`) with a 16.16 ms accumulator and a `GetTickCount` catch-up; `rdtsc` in `getcpuspeed`. The
-  simulation step rate on PC is not measured yet (PS1: 63.8 steps per second).
-- **Code size and instruction mix** (`recomp/x86scan.py`): `NFS2SEN` 3,211 functions, 245,598 instructions, 78 jump
+  (0x477b48 in `NFS2SEN`) with a 16.16 ms accumulator and a `GetTickCount` catch-up; `rdtsc` in `getcpuspeed`. A race
+  in `NFS2SEA` runs 32.5 steps a second on a 130 Hz timer and draws 65 half-steps a second (PS1: 63.8 steps).
+- **Code size and instruction mix** (`tools/recomp/x86scan.py`): `NFS2SEN` 3,211 functions, 245,598 instructions, 78 jump
   tables; `NFS2SEA` 3,339 functions, 258,987 instructions, 95 jump tables. x87: 2,196 (`SEN`) and 6,297 (`SEA`)
   instructions (NFS1: 90). MMX: about 370 instructions in 19-25 functions per build (mixer/decoder-like routines;
   which ones and whether a non-MMX path exists: unverified), one `cpuid`, two `rdtsc`.
 
-## References (searches run 2026-12-06)
+## References
 
 Other projects are references only; no code or data is copied from them.
 
 | # | Search | Result |
 |---|---|---|
-| 1 | This game: recomp / decomp / source ports | **motor-dev/nfs-recompiled** (BSD-3-Clause now; the NFS1 dossier noted no licence): capstone-based static recompile of `nfs2sen.exe` + `eacsnd.dll` (and NFS3) to C++ on SDL2/OpenGL, 18 Win32 modules incl. DirectDraw, DirectInput, DirectSound and a Glide 2.x-to-OpenGL layer. **eriken/nfs2sea-recomp** (BSD-3-Clause, 2026-11/12): Apple Silicon port of the 3Dfx build (`nfs2sea.exe`), based on motor-dev, launcher DMG takes the player's disc image, enhanced resolutions and widescreen. **gromilicx/nfs2se-apple-silicon** (MIT; macOS build of motor-dev, software renderer). **username0x0a/nfs2se-apple** (no licence; Metal port built on NFSIISE's translation). **zaps166/NFSIISE** (MIT, 806 stars): cross-platform "wrapper" around a translated `nfs2sea` with Glide-to-OpenGL and TCP; its repository carries code derived from EA's binary: do not take anything from it. zaps166/NFSIISEN (no licence, patched software build). veitorman/nfs2se-vita (MIT, from NFSIISE). OpenNFS (MIT) recreation. No source release by EA |
+| 1 | This game: recomp / decomp / source ports | **motor-dev/nfs-recompiled** (BSD-3-Clause): capstone-based static recompile of `nfs2sen.exe` + `eacsnd.dll` (and NFS3) to C++ on SDL2/OpenGL, 18 Win32 modules incl. DirectDraw, DirectInput, DirectSound and a Glide 2.x-to-OpenGL layer. **eriken/nfs2sea-recomp** (BSD-3-Clause): Apple Silicon port of the 3Dfx build (`nfs2sea.exe`), based on motor-dev, launcher DMG takes the player's disc image, enhanced resolutions and widescreen. **gromilicx/nfs2se-apple-silicon** (MIT; macOS build of motor-dev, software renderer). **username0x0a/nfs2se-apple** (no licence; Metal port built on NFSIISE's translation). **zaps166/NFSIISE** (MIT, 806 stars): cross-platform "wrapper" around a translated `nfs2sea` with Glide-to-OpenGL and TCP; its repository carries code derived from EA's binary: do not take anything from it. zaps166/NFSIISEN (no licence, patched software build). veitorman/nfs2se-vita (MIT, from NFSIISE). OpenNFS (MIT) recreation. No source release by EA |
 | 2 | Same game elsewhere | PS1 Need for Speed II (not SE) ported in this kit (`games/nfs2-ps1.md`, engine `ea-seattle-nfs2.md`); PC first edition (1997) and its demo; the PowerVR and (by icon) Rendition variants of SE. No Mac release found |
 | 3 | Same engine / toolchain | PS1 NFS II (same `game\common` code); NFS III PC (motor-dev recompiles it; same `eacsnd.dll` interface per thiekus); NFS1 PC (same EA PC library, `games/nfs1`) |
 | 4 | Symbols, formats | **thiekus/nfs2-demo-dumps** (no licence): Watcom debug symbols of the first-edition demo `NFSW.EXE` dumped with `wdump` (globals, module locals, types, line numbers; EA library functions missing). thiekus/re-nfs2 (GPL-3.0, reconstruction on that demo). Names can be matched to SE by signature (unverified how well). Formats: LibOpenNFS (MIT), OpenNFS (MIT), Auroux's unofficial NFS format notes |
 | 5 | Platform tooling | Glide wrappers for behaviour reference: OpenGlide (LGPL-2.1, voyageur/openglide and forks), dgVoodoo 1 sources (dege-diosg/dgVoodoo, LGPL-2.1), d2gl (GPL-3.0); Wine (LGPL) for Win32/DirectInput behaviour; sp00nznet/pcrecomp (MIT) as in NFS1. Ideas only |
 
-## Feasibility on our stack
+## What these facts mean for the port
 
-The lifter loads both executables already (`recomp/pe.py`: 5 sections, relocations and imports parse; `x86scan.py`
-finds the numbers above). Gaps:
-
-**Lifter**
-- MMX (`movq`/`movd`, `padd*`, `pmulhw`, `pmaddwd`, `pack*`, `punpck*`, shifts, `pxor`, `emms`): about 370
-  instructions. Either lift them (64-bit SIMD in C, mechanical) or have `cpuid` report no MMX if every MMX routine has
-  a scalar twin (unverified).
-- `cpuid`, `rdtsc` (feed from the host clock).
-- x87 is 25-70 times more frequent than in NFS1; the lifter computes x87 in 64-bit doubles. Differential tests on the
-  physics (`newton.c`, `physics.c`) before trusting replays. motor-dev offers an 80-bit mode because NFS3's software
-  renderer glitched without it (their README).
-- A second module: `EACSND.DLL` (or an HLE of its six exports, below).
-
-**Win32 runtime** (imports not yet registered in `runtime/win32`; both builds need the same set, `SEA` adds
-`VirtualProtect`):
-
-| Module | Missing | Effort |
-|---|---|---|
-| KERNEL32 (36) | `Initialize/Enter/Leave/DeleteCriticalSection`, `VirtualAlloc/Free/Protect/Query`, `CreateFileMappingA`/`MapViewOfFile`/`UnmapViewOfFile`, `GetFullPathNameA`, `GetLogicalDrives`, `GetLogicalDriveStringsA`, `GetVolumeInformationA`, `GetWindowsDirectoryA`, `GetSystemInfo`, `SetEndOfFile`, `FlushFileBuffers`, `MoveFileA`, `SetFileAttributesA`, `FreeLibrary`, `SetLastError`, code pages (`GetACP`, `GetOEMCP`, `GetCPInfo`, `MultiByteToWideChar`, `WideCharToMultiByte`), `GetCommandLineW`, `GetModuleFileNameW`, `SetEnvironmentVariableA/W`, `SetConsoleCtrlHandler`, `Set/UnhandledExceptionFilter`, `GetCommProperties` | small each; drive letters must agree with the CD answer above |
-| USER32 (9) | `SetWindowsHookExA`/`CallNextHookEx`/`UnhookWindowsHookEx` (accept, maybe never call the hook), `PostThreadMessageA` (used to talk to the window thread, like NFS1's `initgraphics`), `FindWindowA`, `SetActiveWindow`, `GetKeyboardType`, `CharUpperA`, `CharUpperBuffA` | small |
-| ADVAPI32 (4) | `RegOpenKeyExA` etc.: fail (only PerfStats is read) | trivial |
-| DDRAW | `DirectDrawEnumerateA`; `QueryInterface` for `IDirectDraw2` and `IDirectDrawSurface2` (now `E_NOINTERFACE`): v2 vtables with the extra methods | small/medium |
-| DINPUT | all: `DirectInputCreateA` → `IDirectInput` (`CreateDevice`, `EnumDevices`), `IDirectInputDevice2A` for the mouse (`SetDataFormat`, `SetCooperativeLevel`, `Acquire`, `GetDeviceState`/`GetDeviceData`), joysticks with axes/ranges for an SDL3 gamepad, force-feedback effects (stub: "no FF device") | medium; replaces NFS1's `joystick.cfg` trick with a DirectInput joystick |
-| Run-time DLLs | `dsetup.dll!DirectXSetupGetVersion` (answer DirectX 5); `eacsnd.dll` (lift it relocated, or HLE six Watcom-register entry points on our `dsound.c`); `tapi32.dll` and `sgl.dll` fail cleanly; `glide2x.dll` (3D build only) | small, small/medium, trivial |
-| WSOCK32 / WINMM | already stubbed (same ordinals as NFS1) / `timeSetEvent` etc. present | none |
-
-**Glide (only for `NFS2SEA`).** The good-looking renderer (bilinear filtering, alpha, fog, 16-bit colour) is the 3Dfx
-one; the software build is 8-bit-era quality (resolution not measured yet). A Glide layer on our Vulkan host would
-implement the 50 stdcall entry points as host functions returned by `GetProcAddress`:
-- `grDrawTriangle/Line/Point` take screen-space `GrVertex` (x, y, ooz, oow, r, g, b, a, per-TMU sow/tow/oow): batch
-  them into a vertex buffer; x/y scale freely, which gives higher resolutions and (with care) widescreen.
-- Texture memory: the game manages TMU addresses itself (`grTexMinAddress/MaxAddress`, `grTexCalcMemRequired`,
-  `grTexDownloadMipMap`, `grTexSource`); keep a host texture per start address and format, invalidated on overwrite;
-  `grTexDownloadTable` for palettised (P8) formats.
-- State: colour/alpha/texture combine modes, alpha blend/test, chroma key, depth (w-buffer or z) and bias, cull, fog
-  table (64 entries) and fog colour, gamma, clip window: a small set of pipelines or one uber-shader with push
-  constants.
-- `grLfbLock/WriteRegion/ReadRegion` for 2D (front end, HUD, movies are likely drawn this way: unverified): a CPU
-  16-bit buffer uploaded and composited at `grBufferSwap`.
-- `grSstWinOpen` (resolution, refresh, colour format), `grSstQueryHardware` (report one Voodoo with 4 MB TMU),
-  `grBufferSwap` (present, frame pacing).
-Size estimate: comparable to our `ddraw.c` plus the Vulkan pipelines (unverified). OpenGlide/dgVoodoo sources and the
-3Dfx Glide 2.4 SDK documentation describe the semantics.
-
-## Recommended route
-
-1. Import: a disc image (both executables, `EACSND.DLL`, `FEDATA`, `GAMEDATA`, music, movies) is the full source. An
-   unpacked copy is accepted as a known layout (the 7-byte patched executables lift the same) but has no music and no
-   FMV; say so in the installer. Write an all-local `install.win`; serve the disc folder as a CD drive with the
-   executable at its root, so the unpatched executables pass the CD test without patching.
-2. Boot `NFS2SEN.EXE` first: its gap is only the kernel/user32 list, DirectDraw 2, DirectInput, `dsetup` and
-   `eacsnd`, all close to the NFS1 runtime. MMX/`cpuid`/`rdtsc` in the lifter. Reach the menus and a race, then the
-   replay gate (x87 differential tests on the physics first).
-3. Then `NFS2SEA.EXE` on a Glide-to-Vulkan layer as the shipping renderer (higher internal resolution, widescreen as a
-   setting), keeping `NFS2SEN` as the fallback. Both come from the same disc, so the installer can build both.
-4. Risks: MMX paths, x87 precision in the sim, EA library threads (CD stream reader, timer thread, window thread) as in
-   NFS1, `eacsnd` register-call ABI, Glide LFB 2D compositing, and the existing public Apple Silicon ports of this game
-   (eriken/nfs2sea-recomp, username0x0a/nfs2se-apple, gromilicx) which a release should acknowledge as prior work.
+- The disc image holds everything: both executables, `EACSND.DLL`, `FEDATA`, `GAMEDATA`, music and movies.
+- `NFS2SEA.EXE` is the build the port lifts: its renderer is Glide, drawn here at higher resolutions with Metal.
+- The game needs from Windows: the imports above, DirectDraw 2 (`IDirectDraw2`, `IDirectDrawSurface2`), DirectInput 5 and
+  DirectSound (inside `EACSND.DLL`, lifted as a second module; Watcom register calls).
+- Run-time DLLs: `dsetup.dll` answers DirectX 5; `glide2x.dll` is the Glide layer; `tapi32.dll` and `sgl.dll` fail
+  cleanly. The registry reads (PerfStats) may fail; network calls are stubs.
+- The threads of EA's library (CD stream reader, timer thread, window thread) run as threads.

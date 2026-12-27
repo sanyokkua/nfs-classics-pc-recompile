@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * NFS SE (Windows): the race's view distance. The game draws the track [0x504220] slices ahead (a slice is 4 track
  * nodes); 28 at most, set at the race start from the game's detail option and stepped by F3 (28 / 14 / 9). The lifter
  * patches in hooks.txt raise the most to 44 and give the arrays that grow with it room in guest memory: the track
@@ -7,8 +7,8 @@
  * distance (0x4c2f20, 32 bytes). Here: those two tables are copied once into their bigger places, the distances past 27
  * taking the value of 27 (the far road); and with the overlay's "View distance" Original the slices stay 28 at most, as
  * the game has them. Only drawing: the simulation never reads these. Applies at the next race (or F3). */
-#include "../../runtime/win32/win32.h"
-#include "../../runtime/host/host.h"
+#include "win32/win32.h"
+#include "host/host.h"
 
 #include <stdlib.h>
 
@@ -54,12 +54,11 @@ static void apply_distance(int choice, int at_start) {
 
 void nfs1_distance_setup(void) {
     if (getenv("NFSPC_NFS1_FAR")) want_long = atoi(getenv("NFSPC_NFS1_FAR")) != 0;
-    static const OverlayOption row = {
-        .page = "Graphics", .label = "View distance",
-        .help = "Long draws the track and scenery 44 slices ahead instead of 28 (about 1.6 times as far) at the game's "
-                "far view (F3). Only the picture changes.",
-        .where = "Races, from the next race or F3.",
-        .choices = dist_choices, .n = 2, .def = 0, .key = "view_distance", .values = dist_values,
+    static const OverlayRow row = {
+        .section = OV_GRAPHICS, .group = "Races", .label = "View Distance",
+        .what = "Long draws the track and scenery about 1.6 times as far, at the game's far view (F3).",
+        .see = "Races, from the next race or F3.", .risk = "None known; only the picture changes.",
+        .choices = dist_choices, .n = 2, .def = 0, .key = PC_VAR("VIEW_DISTANCE"), .values = dist_values,
         .apply = apply_distance };
-    host_add_option(&row);
+    host_add_row(&row);
 }
