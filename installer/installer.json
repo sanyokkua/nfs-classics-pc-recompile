@@ -4,7 +4,7 @@
   "prefix": "NFSPC",
   "platform": "PC",
   "source": "https://github.com/sanyokkua/nfs-classics-pc-recompile",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "bundle_id": "io.github.sanyokkua.nfs-classics-pc.installer",
   "accepts": {
     "extensions": [

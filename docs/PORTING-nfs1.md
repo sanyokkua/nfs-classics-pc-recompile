@@ -1,6 +1,6 @@
 # The Need for Speed SE (PC): port log
 
-The Windows build of NFS SE (`NFS_WIN.EXE`) as a native Mac app by static recompilation. This page describes version 0.2.0: each problem, its cause, the fix in the code and the evidence. Status: playable, partly tested. Facts in short: [game notes](games/nfs1.md); the research before the port: [RESEARCH-nfs1.md](RESEARCH-nfs1.md). Unverified items say so. Measurements are from an Apple M1 Pro with macOS 27.
+The Windows build of NFS SE (`NFS_WIN.EXE`) as a native Mac app by static recompilation. This page describes version 0.2.1: each problem, its cause, the fix in the code and the evidence. Status: playable, partly tested. Facts in short: [game notes](games/nfs1.md); the research before the port: [RESEARCH-nfs1.md](RESEARCH-nfs1.md). Unverified items say so. Measurements are from an Apple M1 Pro with macOS 27.
 
 ## Parts and pins
 
@@ -169,7 +169,7 @@ Not raised: the detailed road (4 slices; its code assumes 11-vertex far slices),
 
 ### Stop at the finish of an open road
 
-Reported 2026-12-30 with 0.2.0: City, head to head; the picture froze at 0.0 miles while the settings menu still worked.
+Reported 2026-12-30 with 0.2.0, fixed in 0.2.1: City, head to head; the picture froze at 0.0 miles while the settings menu still worked.
 
 - **Cause:** the wider streaming window (30 to 46), which is on with both choices of the row. An open road's file has `count` slices (word at `[0x5041fc]` + 6), and the game puts the finish at node `count * 4 - 181`, 45 slices before the end. From one slice behind the finish the loader asks for slice `count`. `0x43e244` checks each slice's tag `TRKD`; when it is missing it waits for a key (`0x477008`) and tries again, for ever. A stack sample of the stopped game shows this loop. With the original's 30 there was room. Circuits wrap around and are not affected.
 - **Fix** (`distance.c`): `f_0043e244` does nothing for a slice past the end, as the game does before the road's start, and `f_0043f540` lowers the drawn distance to the slices that are left. The distance comes back when the view does (a replay).
