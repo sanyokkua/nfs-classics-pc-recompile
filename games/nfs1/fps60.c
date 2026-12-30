@@ -34,7 +34,9 @@
  * whatever the time: for a loaded machine), NFSPC_FPS60_ALPHA=<0..1> (every picture at that t), NFSPC_FPS60_TRACE=1
  * (statistics every 300 steps; 2: also every rejected picture), NFSPC_FPS60_SIMLOG=1 (the player's car every 100 steps,
  * in every mode; NFSPC_FPS60_SIMLOG_EVERY=n: every n), NFSPC_FPS60_SIMDUMP=1 (the whole record), NFSPC_FPS60_RAWDUMP=
- * step:prefix (the game's data and heap at 6 steps, raw), NFSPC_FPS60_NOCHECK=1 (no confidence check). */
+ * step:prefix (the game's data and heap at 6 steps, raw), NFSPC_FPS60_NOCHECK=1 (no confidence check).
+ * NFSPC_NFS1_NEAR_FINISH=step[:past]: from that step on the player's car is moved along the road from 40 track nodes
+ * before the finish line to `past` nodes (8) behind it: a race's end on any open road without driving there. */
 #include "win32/win32.h"
 #include "host/host.h"
 
@@ -51,6 +53,9 @@ enum {
     G_STEP = 0x4c5590,                   /* steps done this race */
     G_VIEW = 0x511fe0,                   /* the view object in use */
     G_NCARS = 0x509e14, G_CARS = 0x509e1c,
+    G_PLAYER = 0x4fbb08,                 /* the player's index in the car table */
+    G_FINISH = 0x509d58,                 /* the finish line's track node (0x440b8b) */
+    G_NODES = 0x505038,                  /* the road's nodes, 36 bytes each, position at +8 */
     MAX_CARS = 8,
     CAR_BYTES = 0x800, VIEW_BYTES = 0x100,
     STEP_NS = 30000000,                  /* 3 ticks of 10 ms */
@@ -298,12 +303,29 @@ static void sim_log(uint32_t st) {                      /* test: the simulation'
     if (getenv("NFSPC_FPS60_SIMDUMP")) for (uint32_t o = 0; o < 0x800; o += 4) x86_log("[dump] %u %03x %08x\n", st, o, rd32(0x203362d0 + o));
 }
 
+static uint32_t near_step, near_past = 8;                /* NFSPC_NFS1_NEAR_FINISH */
+static void near_finish(uint32_t step) {
+    uint32_t car = rd32(G_CARS + 4 * rd32(G_PLAYER)), line = rd32(G_FINISH);
+    uint32_t node = line - 40 + (step - near_step) / 2;     /* a node every second step: about 100 m/s */
+    if (step >= near_step && node <= line + near_past) {
+        uint32_t a = rd32(G_NODES) + 36 * node + 8;
+        for (uint32_t i = 0; i < 3; i++) wr32(car + 4 * i, rd32(a + 4 * i));
+        wr32(car + 0x48, node);
+        double x = (int32_t)(rd32(a + 36) - rd32(a)), z = (int32_t)(rd32(a + 44) - rd32(a + 8)), v = 50 * 65536 / hypot(x, z);
+        wr32(car + 0x54, (uint32_t)(int32_t)(-x * v));      /* 50 m/s along the road: it coasts on behind the line */
+        wr32(car + 0x5c, (uint32_t)(int32_t)(z * v));
+        if (step == near_step) x86_log("[nfs1] test: the player's car is put at node %u, the finish line is at %u\n", node, line);
+    }
+    if (step >= near_step && step % 10 == 0) x86_log("[nfs1] test: step %u, player at node %u\n", step, rd32(car + 0x48));
+}
+
 /* 0x45597c(eax = step): one simulation step; the test log (NFSPC_FPS60_SIMLOG) is written here, at exact steps. Note
  * for tests: the game reads the pad once a frame (joyGetPosEx before the frame's steps), so a scripted race with
  * changing input depends on how many steps each frame runs; compare modes with constant input. */
 void orig_f_0045597c(X86 *c);
 void f_0045597c(X86 *c) {
     if (simlog) sim_log(c->r[EAX]);
+    if (near_step) near_finish(c->r[EAX]);
     orig_f_0045597c(c);
 }
 
@@ -423,6 +445,7 @@ void nfs1_fps60_setup(void) {
     if (e) want_mode = atoi(e) < 0 ? 0 : atoi(e) > 2 ? 2 : atoi(e);
     if ((e = getenv("NFSPC_FPS60_ALPHA"))) fixed_q16 = (int)(atof(e) * 65536.0);
     simlog = getenv("NFSPC_FPS60_SIMLOG") != 0;
+    if ((e = getenv("NFSPC_NFS1_NEAR_FINISH"))) sscanf(e, "%u:%u", &near_step, &near_past);
     force = getenv("NFSPC_FPS60_FORCE") != 0;
     nocheck = getenv("NFSPC_FPS60_NOCHECK") != 0;
     trace = getenv("NFSPC_FPS60_TRACE") ? atoi(getenv("NFSPC_FPS60_TRACE")) : 0;

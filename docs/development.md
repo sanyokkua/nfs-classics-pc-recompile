@@ -62,6 +62,7 @@ The full comments are at the top of `engine/pc/host/window.mm`.
 | `NFSPC_SCALE`, `NFSPC_WIDE` | picture size and shape for one run |
 | `NFSPC_FPS60`, `NFSPC_NFS1_FAR`, `NFSPC_NFS1_CPU` | nfs1: frame rate, view distance, CPU drawing |
 | `NFSPC_FPS60_SIMLOG=1`, `NFSPC_FPS60_SIMLOG_EVERY=n` | nfs1: log the cars at each step |
+| `NFSPC_NFS1_NEAR_FINISH=step[:past]` | nfs1: from that step on moves the player's car over the finish line of an open road (step 250: a race's end in 25 s) |
 | `NFSPC_ROWS_CHECK`, `NFSPC_ROWS_STATS`, `NFSPC_QUAD_CHECK`, `NFSPC_SPAN_CHECK` | nfs1: compare the port's drawing with the game's |
 | `NFSPC_NO_TAP` | nfs1: Enter and Esc keep their real length |
 
