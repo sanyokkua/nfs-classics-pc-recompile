@@ -49,7 +49,7 @@ You do not need to change **Allow applications from**.
 | Changes in the game's own options are lost | NFS SE, after **Cmd+Q** | leave the options, or quit with the game's **Exit** |
 | The movement is uneven | NFS SE with 60 or 120 fps | use **Original** |
 | The speed falls for a few seconds | High Stakes at 4x, when many transparent surfaces cover the screen | lower **Resolution Scale** |
-| The game stops responding | NFS SE: seen once; cause unknown | quit and start the game again |
+| The game stops responding at the finish line | NFS SE up to 0.2.0: City, Coastal and Alpine | install version 0.2.1 or newer |
 | Orange streaks over the sky for a short moment | NFS SE: seen once after a camera change, at 4x 16:10; cause unknown | nothing to do |
 | The strip right of the map looks stretched | NFS SE: in the cockpit at 16:9 and 16:10 | use 4:3, or another view |
 

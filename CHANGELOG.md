@@ -2,6 +2,14 @@
 
 What changed in each version, newest first. Installed an earlier version? Open the new installer and choose **Rebuild**; your saves and settings stay.
 
+## 0.2.1 (2026-12-30)
+
+A small update that fixes The Need for Speed SE: races on the open roads now end as they should. The other four games are unchanged.
+
+### The Need for Speed SE
+
+- **Game.** Fixed: the game stopped responding at the finish line of City, Coastal and Alpine, before the results.
+
 ## 0.2.0 (2026-12-27)
 
 All five games have a new renderer, a new settings menu and a new installer. The update also fixes wrong or missing graphics in II SE, High Stakes and Porsche Unleashed, and pausing in The Need for Speed SE is more reliable. The **Frame Rate** setting is removed in II SE, III, High Stakes and Porsche Unleashed.

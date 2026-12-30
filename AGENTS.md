@@ -17,9 +17,9 @@ Instructions for AI agents and developers. Players: see [README.md](README.md).
 
 The port is built on the porting kit's shared code: its PC layer, Metal, its settings menu and installer.
 
-| Game | Status in 0.2.0 |
+| Game | Status in 0.2.1 |
 |---|---|
-| nfs1 | partly tested; simulation and race picture equal to 0.1.2 in the compared races ([details](docs/PORTING-nfs1.md)); stopped responding once (cause not found) |
+| nfs1 | partly tested; simulation and race picture equal to 0.1.2 in the compared races ([details](docs/PORTING-nfs1.md)); the stop at the finish of an open road is fixed ([details](docs/PORTING-nfs1.md#stop-at-the-finish-of-an-open-road)) |
 | nfs2, nfs3, nfs4 | partly tested; simulation equal to 0.1.2 in the compared races |
 | nfs5 | partly tested; simulation equal to 0.1.2 in the compared races ([details](docs/PORTING-nfs5.md)); tracks locked in a new career were not driven |
 

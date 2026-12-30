@@ -1,6 +1,6 @@
 # The Need for Speed SE (PC): port log
 
-The Windows build of NFS SE (`NFS_WIN.EXE`) as a native Mac app by static recompilation. This page describes version 0.2.0: each problem, its cause, the fix in the code and the evidence. Status: playable, partly tested. Facts in short: [game notes](games/nfs1.md); the research before the port: [RESEARCH-nfs1.md](RESEARCH-nfs1.md). Unverified items say so. Measurements are from an Apple M1 Pro with macOS 27.
+The Windows build of NFS SE (`NFS_WIN.EXE`) as a native Mac app by static recompilation. This page describes version 0.2.1: each problem, its cause, the fix in the code and the evidence. Status: playable, partly tested. Facts in short: [game notes](games/nfs1.md); the research before the port: [RESEARCH-nfs1.md](RESEARCH-nfs1.md). Unverified items say so. Measurements are from an Apple M1 Pro with macOS 27.
 
 ## Parts and pins
 
@@ -167,6 +167,16 @@ Not raised: the detailed road (4 slices; its code assumes 11-vertex far slices),
 
 **Evidence:** 4x 16:9, same steps: Long adds far road and scenery (up to 6,558 px) and changes nothing else; no glitches in 27 steps; the car record is the same in both.
 
+### Stop at the finish of an open road
+
+Reported 2026-12-30 with 0.2.0, fixed in 0.2.1: City, head to head; the picture froze at 0.0 miles while the settings menu still worked.
+
+- **Cause:** the wider streaming window (30 to 46), which is on with both choices of the row. An open road's file has `count` slices (word at `[0x5041fc]` + 6), and the game puts the finish at node `count * 4 - 181`, 45 slices before the end. From one slice behind the finish the loader asks for slice `count`. `0x43e244` checks each slice's tag `TRKD`; when it is missing it waits for a key (`0x477008`) and tries again, for ever. A stack sample of the stopped game shows this loop. With the original's 30 there was room. Circuits wrap around and are not affected.
+- **Fix** (`distance.c`): `f_0043e244` does nothing for a slice past the end, as the game does before the road's start, and `f_0043f540` lowers the drawn distance to the slices that are left. The distance comes back when the view does (a replay).
+- **Test:** `NFSPC_NFS1_NEAR_FINISH=250` moves the player's car over the real finish line at 50 m/s.
+- **Evidence:** before: stopped in 4 of 4 runs with the player put on the opponent near the finish, and in 4 of 4 with the test switch. After: City, Coastal and Alpine, all 3 segments each with Long, City also with Original: results, next segment, end of the race. Also 30 nodes further behind the line, the replay twice around, a window at 4x 16:10, and 120 fps. The simulation equals the build before the fix for 1,200 steps (City; Transtropolis with Long).
+- **Trap:** a hook that returns without the original must take the return address off the stack (`c->r[ESP] += 4`). Without it the race ended, but the next segment stopped with "findmemblock - BLOCK NOT FOUND".
+
 ## Analog steering has 64 steps (not changed)
 
 The stick's X is scaled to -35..35 (16.16 scales at 0x4fce94 and 0x4fce98), less a dead zone of 3, clamped to -32..31 (0x43d645-0x43d6a3), stored at 0x4fce54 and packed into the 16-bit input word of the step (0x439206-0x439426: bits 0-5 steering, 6-11 throttle, 12 and up buttons), which the simulation, replays and network play read. Finer steering needs a wider input word and a new reading in the simulation: a change of the physics path, left alone.
@@ -240,6 +250,6 @@ The hash of the whole player record is not part of the proof: it differs in some
 ## Open and not verified
 
 - Orange streaks over the sky and the horizon too low for about 20 pictures after a camera change (4x 16:10, desert track): seen once, not reproduced with scripted camera changes. Cause unknown.
-- The game stopped responding once in an earlier version. Cause unknown.
+- An earlier version stopped responding once, place not noted. Probably the [finish of an open road](#stop-at-the-finish-of-an-open-road); not proven.
 - Not verified: most tracks and cars, the settings rows that the [audit](settings-audit-nfs1.md) does not prove, a saved tournament (`.SAV`) of 0.1.2, two players, a tournament to its end, the sound by ear, split screen.
 - Skip Logo Movies is not available: `TITLE.TGV` is the game's CD check and a missing `EA.TGV` stops it ("OPEN FAILED"), so skipping needs a code hook on the movie call.

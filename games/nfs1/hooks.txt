@@ -106,6 +106,7 @@ patch 0x0043b7aa 0x500 0x2000
 # arrays 0x18080000/88000/90000/98000 (2048 vertices), scenery arrays 0x180a0000/b0000/c0000/d0000 (room for 4096
 # vertices) and the scenery limit 180 -> 440. Found 2026-12-08 (PORTING-nfs1.md, view distance).
 0x0043f540   # loads the slices in view: the Original setting keeps 28
+0x0043e244   # unpacks one track slice: none past the end of an open road
 patch 0x0043e51d 0x1c 0x2c
 patch 0x0044cc15 0x1c 0x2c
 patch 0x00438690 0x1c 0x2c

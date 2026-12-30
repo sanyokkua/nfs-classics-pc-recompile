@@ -13,13 +13,13 @@ More games ported to the Mac are on this site: **[Mac Game Ports](https://sanyok
 
 | Game | Year | Developer | Status | More |
 |---|---|---|---|---|
-| The Need for Speed: Special Edition | 1996 | EA Canada, EA Seattle | **Partly tested**, version 0.2.0: races played and saved; tournaments to the end and two players are not tested | [Game notes](docs/games/nfs1.md) |
-| Need for Speed II: Special Edition | 1997 | EA Seattle | **Partly tested**, version 0.2.0: races played and saved; tournaments to the end and two players are not tested | [Game notes](docs/games/nfs2.md) |
-| Need for Speed III: Hot Pursuit | 1998 | EA Seattle | **Partly tested**, version 0.2.0: races played and saved; tournaments to the end are not tested | [Game notes](docs/games/nfs3.md) |
-| Need for Speed: High Stakes | 1999 | EA Seattle | **Partly tested**, version 0.2.0: races played and saved; career and tournaments to the end are not tested | [Game notes](docs/games/nfs4.md) |
-| Need for Speed: Porsche Unleashed | 2000 | EA Canada | **Partly tested**, version 0.2.0: races played and saved; Evolution and Factory Driver to the end are not tested | [Game notes](docs/games/nfs5.md) |
+| The Need for Speed: Special Edition | 1996 | EA Canada, EA Seattle | **Partly tested**, version 0.2.1: races played and saved; tournaments to the end and two players are not tested | [Game notes](docs/games/nfs1.md) |
+| Need for Speed II: Special Edition | 1997 | EA Seattle | **Partly tested**, version 0.2.1: races played and saved; tournaments to the end and two players are not tested | [Game notes](docs/games/nfs2.md) |
+| Need for Speed III: Hot Pursuit | 1998 | EA Seattle | **Partly tested**, version 0.2.1: races played and saved; tournaments to the end are not tested | [Game notes](docs/games/nfs3.md) |
+| Need for Speed: High Stakes | 1999 | EA Seattle | **Partly tested**, version 0.2.1: races played and saved; career and tournaments to the end are not tested | [Game notes](docs/games/nfs4.md) |
+| Need for Speed: Porsche Unleashed | 2000 | EA Canada | **Partly tested**, version 0.2.1: races played and saved; Evolution and Factory Driver to the end are not tested | [Game notes](docs/games/nfs5.md) |
 
-Publisher: Electronic Arts. Ported from: Windows PC. Runs on Macs with Apple Silicon (M1 or newer) and macOS 15 or newer. Status: **Partly tested**, version 0.2.0.
+Publisher: Electronic Arts. Ported from: Windows PC. Runs on Macs with Apple Silicon (M1 or newer) and macOS 15 or newer. Status: **Partly tested**, version 0.2.1.
 
 ## About
 
@@ -175,7 +175,6 @@ All settings, saves and folders are described in the [Player guide](docs/player-
 - The intro movies of NFS SE cannot be skipped. Wait until they end.
 - NFS SE writes changes made in its own options only when you leave the options or the game's menu with **Exit**. **Cmd+Q** can lose them.
 - 60 and 120 fps in NFS SE are experimental. Use **Original** if the movement is uneven. The other four games have no such setting: they usually draw more than 60 pictures a second by themselves. In High Stakes the cars and the camera still move only 32 times a second, as in the original.
-- NFS SE can stop responding. This was seen once; the cause is not known. Quit and start the game again.
 - In the cockpit of NFS SE at 16:9 and 16:10, the strip right of the map looks stretched.
 - High Stakes at 4x can fall below 60 pictures a second for a few seconds when many transparent surfaces cover the screen. A lower Resolution Scale makes this less likely.
 
