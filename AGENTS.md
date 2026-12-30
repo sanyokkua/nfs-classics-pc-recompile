@@ -19,7 +19,7 @@ The port is built on the porting kit's shared code: its PC layer, Metal, its set
 
 | Game | Status in 0.2.0 |
 |---|---|
-| nfs1 | partly tested; simulation and race picture equal to 0.1.2 in the compared races ([details](docs/PORTING-nfs1.md)); stopped responding once (cause not found) |
+| nfs1 | partly tested; simulation and race picture equal to 0.1.2 in the compared races ([details](docs/PORTING-nfs1.md)); stops responding at the finish of an open road, fixed after 0.2.0 ([details](docs/PORTING-nfs1.md#stop-at-the-finish-of-an-open-road)) |
 | nfs2, nfs3, nfs4 | partly tested; simulation equal to 0.1.2 in the compared races |
 | nfs5 | partly tested; simulation equal to 0.1.2 in the compared races ([details](docs/PORTING-nfs5.md)); tracks locked in a new career were not driven |
 

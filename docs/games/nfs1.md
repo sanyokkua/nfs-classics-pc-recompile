@@ -71,6 +71,7 @@ How we know: read in the code and seen in runs. The full list, with every change
 | Texture rows; row copies through a column table | `0x4a070c`, `0x4a02d8`, `0x48cc49`, `0x48c89a` | own C with the same bytes |
 | Scenery test at the picture's sides | `0x44a450` | size, wide picture |
 | Track slices in view | `0x43f540`, count at `0x504220` | View distance |
+| Unpacks one track slice | `0x43e244`, slice count at `[0x5041fc]` + 6 | the end of an open road |
 | Cars: count and table | `0x509e14`, `0x509e1c` | poses, the step log |
 | The view: position, matrices, heading | `0x511fe0` | poses |
 | Sound streams' service | `0x4640d0` | once a step, not in pictures between |
@@ -92,5 +93,6 @@ How we know: read in the code and seen in runs. The full list, with every change
 | Steering wheel stretched in the cockpit | the stretched columns reached the wheel | only columns right of the map stretch | [HUD](../PORTING-nfs1.md#widescreen-hud) |
 | Six start lights instead of five | the wide HUD cut them | the lights have a layout of their own | [HUD](../PORTING-nfs1.md#widescreen-hud) |
 | A car vanished or jumped at 60 and 120 | single memory words were blended | whole poses, with a check of each picture | [60 / 120](../PORTING-nfs1.md#60-and-120-fps) |
+| The game stopped at the finish of City, Coastal and Alpine | the longer look-ahead of View Distance asked for track behind the road's end | slices past the end are not loaded and not drawn | [finish](../PORTING-nfs1.md#stop-at-the-finish-of-an-open-road) |
 
-Open: [known issues](../troubleshooting.md#known-issues) (a stop of response seen once, streaks after a camera change, uneven 60 and 120, the intro cannot be skipped).
+Open: [known issues](../troubleshooting.md#known-issues) (streaks after a camera change, uneven 60 and 120, the intro cannot be skipped).

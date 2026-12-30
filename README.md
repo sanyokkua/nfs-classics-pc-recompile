@@ -175,7 +175,7 @@ All settings, saves and folders are described in the [Player guide](docs/player-
 - The intro movies of NFS SE cannot be skipped. Wait until they end.
 - NFS SE writes changes made in its own options only when you leave the options or the game's menu with **Exit**. **Cmd+Q** can lose them.
 - 60 and 120 fps in NFS SE are experimental. Use **Original** if the movement is uneven. The other four games have no such setting: they usually draw more than 60 pictures a second by themselves. In High Stakes the cars and the camera still move only 32 times a second, as in the original.
-- NFS SE can stop responding. This was seen once; the cause is not known. Quit and start the game again.
+- Up to version 0.2.0, NFS SE stops responding at the finish line of City, Coastal and Alpine. The next version fixes it.
 - In the cockpit of NFS SE at 16:9 and 16:10, the strip right of the map looks stretched.
 - High Stakes at 4x can fall below 60 pictures a second for a few seconds when many transparent surfaces cover the screen. A lower Resolution Scale makes this less likely.
 
